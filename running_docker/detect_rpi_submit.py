@@ -6,6 +6,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from bb_hpc import settings
 from bb_hpc.src.generate import generate_jobs_rpi_detect
+from bb_hpc.src.rpi_params import (
+    rpi_detect_params, rpi_detect_params_to_env, format_rpi_detect_params,
+)
 
 def parse_args():
     now = datetime.now(timezone.utc)
@@ -187,6 +190,10 @@ def main():
     base_env   = dict(dkr.get("env", {}))  # copy
     # Pass CLAHE down to the container explicitly (runner reads RPI_CLAHE)
     base_env["RPI_CLAHE"] = "1" if args.clahe else "0"
+    # Detection parameters from settings.rpi_detect_settings (runner reads RPI_*)
+    detect_params = rpi_detect_params(s)
+    print("RPi detect params:", format_rpi_detect_params(detect_params))
+    base_env.update(rpi_detect_params_to_env(detect_params))
     binds      = dkr.get("binds", [])
     runtime    = dkr.get("runtime")
     if runtime:

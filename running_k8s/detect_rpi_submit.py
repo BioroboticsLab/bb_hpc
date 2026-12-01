@@ -5,6 +5,9 @@ from datetime import datetime, timezone, timedelta
 
 from bb_hpc import settings
 from bb_hpc.src.generate import generate_jobs_rpi_detect
+from bb_hpc.src.rpi_params import (
+    rpi_detect_params, rpi_detect_params_to_env, format_rpi_detect_params,
+)
 from bb_hpc.running_k8s.k8s_utils import resolve_workers, apply_workers_env, job_ttl_spec
 
 
@@ -60,7 +63,7 @@ def write_filelist(dir_host: Path, idx: int, videos_hpc):
 def make_indexed_job(job_name: str, completions: int, parallelism: int,
                      filelist_dir_pod: str, runner_path: str, use_clahe: bool,
                      model_type: str = "default", polo_config: dict = None,
-                     workers: int = None):
+                     workers: int = None, detect_params: dict = None):
     """
     Build a single Job with Indexed completions.
     Each Pod computes: FILELIST=.../videos_${JOB_COMPLETION_INDEX}.txt
@@ -75,6 +78,9 @@ def make_indexed_job(job_name: str, completions: int, parallelism: int,
 
     # Add CLAHE switch for the runner (runner reads RPI_CLAHE)
     env_list.append({"name": "RPI_CLAHE", "value": "1" if use_clahe else "0"})
+    # Detection parameters from settings.rpi_detect_settings (runner reads RPI_*)
+    for name, value in rpi_detect_params_to_env(detect_params or rpi_detect_params({})).items():
+        env_list.append({"name": name, "value": value})
 
     # Add model type and POLO config if needed
     env_list.append({"name": "RPI_MODEL_TYPE", "value": model_type})
@@ -224,6 +230,8 @@ def main():
     s = settings.rpi_detect_settings
     chunk_sz = int(s.get("chunk_size", 150))
     use_clahe = bool(s.get("use_clahe", True))
+    detect_params = rpi_detect_params(s)
+    print("RPi detect params:", format_rpi_detect_params(detect_params))
 
     chunks = list(generate_jobs_rpi_detect(
         video_root_dir  = str(video_local),
@@ -272,6 +280,7 @@ def main():
             model_type       = model_type,
             polo_config      = polo_config if model_type == "polo" else None,
             workers          = args.workers,
+            detect_params    = detect_params,
         )
 
         spec_path = filelist_dir_host / f"{full_job_name}.json"

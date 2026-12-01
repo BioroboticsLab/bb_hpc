@@ -953,7 +953,17 @@ def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id):
 #################################################################
 ##### RPI - DETECT
 #################################################################
-def job_for_process_rpi_videos(video_paths=None, clahe=True, model_type="default", polo_config=None):
+def job_for_process_rpi_videos(video_paths=None, clahe=True, model_type="default", polo_config=None,
+                               tag_pixel_diameter=60.0, fps=10, confidence_filter=0.001):
+    """Detect tags in RPi (exit + feeder) videos and write one parquet per video.
+
+    tag_pixel_diameter / fps / confidence_filter come from
+    settings.rpi_detect_settings (the submitters and runners forward them); the
+    defaults here equal the historical hardcoded values so older settings files
+    keep producing identical output. They are not encoded in the output
+    filename, so changing them does not reprocess videos that already have a
+    parquet.
+    """
     import bb_behavior.tracking
     import pandas as pd
     from datetime import datetime
@@ -1011,13 +1021,11 @@ def job_for_process_rpi_videos(video_paths=None, clahe=True, model_type="default
         cam_id = filename.split('_')[0]
         timestamp_str = filename.split('_')[-1].replace('.h264', '')
         timestamp = datetime.strptime(timestamp_str, '%Y-%m-%d-%H-%M-%S')
-        tag_pixel_diameter = 60.0
-        confidence_filter = 0.001
         frame_info, video_dataframe = bb_behavior.tracking.detect_markers_in_video(
             videofile,
             decoder_pipeline=decoder_pipeline,
             timestamps=None,
-            fps=10,
+            fps=fps,
             cam_id=cam_id,
             clahe=clahe,
             n_frames=n_frames,
@@ -1030,6 +1038,10 @@ def job_for_process_rpi_videos(video_paths=None, clahe=True, model_type="default
             video_dataframe = pd.DataFrame()
         video_dataframe['video_start_timestamp'] = timestamp
         return video_dataframe
+
+    print(f"[rpi] model_type={model_type} clahe={clahe} "
+          f"tag_pixel_diameter={tag_pixel_diameter} fps={fps} "
+          f"confidence_filter={confidence_filter}", flush=True)
 
     clahe_suffix = "-c" if clahe else "-nc"
     polo_suffix = "-polo" if model_type == "polo" else ""

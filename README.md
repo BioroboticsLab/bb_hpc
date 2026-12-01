@@ -131,6 +131,11 @@ python -m bb_hpc.running_slurm.tracking_submit --dates 20251001
 python -m bb_hpc.running_slurm.detect_rpi_submit --dates 20251001
 ```
 
+RPi-Detect parameters (`tag_pixel_diameter`, `fps`, `confidence_filter`) are set in
+`settings.rpi_detect_settings` and apply to every RPi cam, exit and feeder (POLO), on all
+three runners. Every submitter prints the values it uses. They are not part of the output
+filename, so changing them does not reprocess videos that already have a parquet.
+
 ### Kubernetes
 ```bash
 # Detect (Indexed Job; GPU requests come from settings.k8s)
