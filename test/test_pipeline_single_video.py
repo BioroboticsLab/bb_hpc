@@ -85,6 +85,7 @@ def run_hd(args):
 
 def run_polo(args):
     from bb_hpc.src.jobfunctions import job_for_process_rpi_videos
+    from bb_hpc.src.rpi_params import rpi_detect_params
     from bb_hpc import settings
 
     polo_config = dict(settings.polo_config)
@@ -103,6 +104,7 @@ def run_polo(args):
         clahe=args.clahe,
         model_type="polo",
         polo_config=polo_config,
+        **rpi_detect_params(getattr(settings, "rpi_detect_settings", {})),
     )
 
 

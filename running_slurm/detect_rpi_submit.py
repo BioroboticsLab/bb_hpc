@@ -6,6 +6,7 @@ import bb_hpc.settings as settings
 from slurmhelper import SLURMJob
 from bb_hpc.src.generate import generate_jobs_rpi_detect
 from bb_hpc.src.jobfunctions import job_for_process_rpi_videos 
+from bb_hpc.src.rpi_params import rpi_detect_params, format_rpi_detect_params
 from bb_hpc.src.slurm_utils import resolve_slurm_config, apply_slurm_to_job, run_jobs_and_log
 
 
@@ -37,6 +38,8 @@ def main():
     chunk_size      = int(s.get("chunk_size", 150))
     use_clahe       = bool(s.get("use_clahe", True))
     print('Use clahe:', use_clahe)
+    detect_params   = rpi_detect_params(s)
+    print('RPi detect params:', format_rpi_detect_params(detect_params))
 
     # ---------- build per-shard jobs (list-of-videos) ----------
     # generate_jobs_rpi_detect(...) yields shards with "video_paths" and "model_type"
@@ -51,7 +54,8 @@ def main():
         vids = shard.get("video_paths", [])
         model_type = shard.get("model_type", "default")
         if vids:
-            kw = {"video_paths": vids, "clahe": use_clahe, "model_type": model_type}
+            kw = {"video_paths": vids, "clahe": use_clahe, "model_type": model_type,
+                  **detect_params}
             if model_type == "polo" and polo_config:
                 kw["polo_config"] = polo_config
             jobs_kwargs.append(kw)

@@ -13,6 +13,7 @@ if p not in sys.path:
 # -----------------------------------------------
 
 from bb_hpc.src.jobfunctions import job_for_process_rpi_videos
+from bb_hpc.src.rpi_params import rpi_detect_params, rpi_detect_params_from_env
 
 
 # Try to read CLAHE via env (overrides settings), else fall back to settings
@@ -27,6 +28,16 @@ else:
         USE_CLAHE = bool(settings.rpi_detect_settings.get("use_clahe", True))
     except Exception:
         USE_CLAHE = True
+
+# Detection parameters (tag_pixel_diameter, fps, confidence_filter): the
+# RPI_* env vars set by the submitter win, else settings.rpi_detect_settings,
+# else the defaults in bb_hpc.src.rpi_params.
+try:
+    from bb_hpc import settings as _settings
+    _SETTINGS_PARAMS = rpi_detect_params(getattr(_settings, "rpi_detect_settings", {}))
+except Exception:
+    _SETTINGS_PARAMS = rpi_detect_params({})
+DETECT_PARAMS = rpi_detect_params_from_env(os.environ, _SETTINGS_PARAMS)
 
 # Read model type from env (default = standard heatmap localizer)
 MODEL_TYPE = os.environ.get("RPI_MODEL_TYPE", "default").strip().lower()
@@ -70,6 +81,7 @@ def main():
         clahe=use_clahe,
         model_type=MODEL_TYPE,
         polo_config=POLO_CONFIG,
+        **DETECT_PARAMS,
     )
 
 if __name__ == "__main__":

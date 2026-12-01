@@ -97,6 +97,13 @@ rpi_detect_settings = {
     "chunk_size": 150,
     "maxjobs": None,          # None = as many as needed
     "use_clahe": True,        # True -> "-c"; False -> "-nc"
+    # Detection parameters for every RPi cam (exit cams and feeder/POLO cams share
+    # one set). NOTE: these are not encoded in the output filename, so changing
+    # them does NOT reprocess videos that already have a -detections*.parquet.
+    "tag_pixel_diameter": 60.0,   # tag diameter in px at native resolution; frames are
+                                  # rescaled by 30/this before the localizer (60 -> 0.5x)
+    "fps": 10,                    # RPi video frame rate, used to build frame timestamps
+    "confidence_filter": 0.001,   # drop detections below this confidence
 }
 
 ## frame extraction (cell-seg heavy preprocessing)
