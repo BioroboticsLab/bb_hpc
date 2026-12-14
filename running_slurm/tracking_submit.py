@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 from bb_hpc import settings
+from bb_hpc.src.tracking_profile import tracking_settings
 from slurmhelper import SLURMJob
 
 from bb_hpc.src.generate import generate_jobs_tracking
@@ -12,7 +13,7 @@ from bb_hpc.src.repo_guard import assert_clean_repo_root
 from bb_hpc.src.slurm_utils import resolve_slurm_config, apply_slurm_to_job, run_jobs_and_log
 
 
-def parse_args():
+def parse_args(untagged=False):
     now = datetime.now(timezone.utc)
     today = now.strftime("%Y%m%d")
     yesterday = (now - timedelta(days=1)).strftime("%Y%m%d")
@@ -22,13 +23,15 @@ def parse_args():
                    help="YYYYMMDD strings (UTC). Default: yesterday & today.")
     p.add_argument("--dry-run", action="store_true",
                    help="Create input files and sbatch script only.")
+    if untagged:
+        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
     return p.parse_args()
 
 
-def main():
-    args = parse_args()
+def main(untagged=False):
+    args = parse_args(untagged)
+    profile, s_trk = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
 
-    s_trk = settings.track_settings
     base_slurm = settings.slurm
     # Merge with "specific overrides general"
     slurm_cfg = resolve_slurm_config(base_slurm, s_trk)
@@ -38,7 +41,7 @@ def main():
 
     # Build tracking jobs using the same knobs as your Docker submitter
     batches = list(generate_jobs_tracking(
-        mm_per_pixel   = s_trk.get("mm_per_pixel"),
+        profile        = profile,
         RESULTDIR      = str(settings.resultdir_hpc),
         PIPELINE_ROOT  = str(settings.pipeline_root_hpc),
         TEMP_DIR       = str(s_trk.get("temp_path", "/tmp/bb_tracking_tmp")),

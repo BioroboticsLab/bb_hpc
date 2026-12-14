@@ -4,6 +4,7 @@ import pandas as pd
 import fnmatch
 
 from bb_binary.parsing import parse_video_fname
+from bb_hpc.src.tracking_profile import TrackingProfile
 from bb_binary import Repository
 from bb_hpc.src.fileinfo import (get_pending_videos, is_bbb_file_valid_basicmatch,
                                  get_bbb_start_key, get_bbb_bucket_and_prefix)
@@ -491,7 +492,7 @@ def generate_jobs_tracking(
     chunk_size: int = 50,
     maxjobs=None,               # None = unlimited; else cap to chunk_size * maxjobs
     interval_hours: int = 1,    # tracking window size (hours)
-    mm_per_pixel=None,
+    profile: TrackingProfile = TrackingProfile(),
 ):
     """
     Build tracking jobs per camera over HOURLY windows inside the given YYYYMMDD dates.
@@ -512,27 +513,36 @@ def generate_jobs_tracking(
     import pandas as pd
 
     # ---- Paths (from settings via args) ----
-    save_dir = os.path.join(RESULTDIR, "data_tracked")
+    save_dir = os.path.join(RESULTDIR, profile.directory)
     os.makedirs(save_dir, exist_ok=True)
 
     bbb_info_glob     = os.path.join(RESULTDIR, "bbb_fileinfo", "bbb_info_*.parquet")
-    track_cache_file  = os.path.join(RESULTDIR, "bbb_fileinfo", "save_tracking_outinfo.parquet")
+    track_cache_file  = os.path.join(RESULTDIR, "bbb_fileinfo", profile.catalog + ".parquet")
 
     # ---- Required inputs ----
     info_files = sorted(glob.glob(bbb_info_glob))
-    if not info_files or not os.path.exists(track_cache_file):
-        print("Please run get_fileinfo.py first (bbb_info_*.parquet and save_tracking_outinfo.parquet).")
+    if not info_files or (not profile.untagged and not os.path.exists(track_cache_file)):
+        print(f"Please run get_fileinfo.py first (bbb_info_*.parquet and {profile.catalog}.parquet).")
         return
 
-    df_bbb = pd.read_parquet(info_files[-1])          # latest snapshot
-    df_out = pd.read_parquet(track_cache_file)
+    df_bbb = pd.read_parquet(info_files[-1])
+    if os.path.exists(track_cache_file):
+        df_out = pd.read_parquet(track_cache_file)
+    else:
+        # First use of a custom threshold can precede its first catalog refresh.
+        from bb_hpc.src.fileinfo import scan_outinfo
+        df_out = scan_outinfo(save_dir, "dill")
 
     windows = hour_windows(datestring, interval_hours)
     units = window_candidates(df_bbb, build_out_index(df_out), datestring, interval_hours)
+    population_args = {}
+    if profile.untagged:
+        population_args = {"untagged": True, "tracklet_join_threshold": profile.threshold}
     candidates = [
         {
             "repo_path": PIPELINE_ROOT,
             "save_path": save_dir,
+            **population_args,
             "temp_path": TEMP_DIR,
             "mm_per_pixel": mm_per_pixel,
             "from_dt":   u["from_dt"],

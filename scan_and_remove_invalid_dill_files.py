@@ -25,6 +25,7 @@ import sys
 from multiprocessing import Pool
 
 from bb_hpc import settings
+from bb_hpc.src.tracking_profile import tracking_settings
 from bb_hpc.src.fileinfo import is_dill_file_valid_deep
 
 
@@ -65,9 +66,9 @@ def _find_dill_files(track_dir: str, date_yyyymmdd: str) -> list[str]:
     return sorted(p for p in glob.glob(pattern) if not p.endswith(".dill.tmp"))
 
 
-def _validate_file(args: tuple[str, float]) -> tuple[str, bool]:
-    path, max_end_gap_seconds = args
-    return path, is_dill_file_valid_deep(path, max_end_gap_seconds=max_end_gap_seconds)
+def _validate_file(args: tuple[str, float, bool]) -> tuple[str, bool]:
+    path, max_end_gap_seconds, allow_empty_batch = args
+    return path, is_dill_file_valid_deep(path, max_end_gap_seconds=max_end_gap_seconds, allow_empty_batch=allow_empty_batch)
 
 
 def _scan_day(
@@ -77,12 +78,13 @@ def _scan_day(
     verbose: bool,
     num_workers: int = 1,
     max_end_gap_seconds: float = 300.0,
+    allow_empty_batch: bool = False,
 ) -> tuple[int, int, int, list[str]]:
     files = _find_dill_files(track_dir, date_yyyymmdd)
     invalid: list[str] = []
 
     if num_workers > 1 and len(files) > 1:
-        work_items = [(path, max_end_gap_seconds) for path in files]
+        work_items = [(path, max_end_gap_seconds, allow_empty_batch) for path in files]
         with Pool(processes=num_workers) as pool:
             for path, ok in pool.imap_unordered(_validate_file, work_items, chunksize=4):
                 if not ok:
@@ -91,7 +93,7 @@ def _scan_day(
                         print(f"[invalid] {path}")
     else:
         for path in files:
-            ok = is_dill_file_valid_deep(path, max_end_gap_seconds=max_end_gap_seconds)
+            ok = is_dill_file_valid_deep(path, max_end_gap_seconds=max_end_gap_seconds, allow_empty_batch=allow_empty_batch)
             if not ok:
                 invalid.append(path)
                 if verbose:
@@ -112,6 +114,8 @@ def _scan_day(
 def parse_args():
     p = argparse.ArgumentParser(description="Scan tracking .dill files and remove invalid ones.")
     p.add_argument("--dates", nargs="+", required=True, help="Dates to scan (YYYYMMDD or YYYY-MM-DD).")
+    p.add_argument("--untagged", action="store_true", help="Scan untagged tracking outputs.")
+    p.add_argument("--tracklet-join-threshold", type=float, help="Threshold to scan with --untagged.")
     p.add_argument("--paths", choices=["auto", "local", "hpc"], default="auto",
                    help="Which settings paths to use (auto prefers *_local if they exist).")
     p.add_argument("--resultdir", default="", help="Override resultdir from settings.")
@@ -119,11 +123,11 @@ def parse_args():
     p.add_argument("--verbose", action="store_true", help="Print each invalid path.")
     p.add_argument("--num-workers", type=int, default=4,
                    help="Number of parallel workers for validation (default: 4).")
-    p.add_argument("--max-end-gap-seconds", type=float, default=300.0,
+    p.add_argument("--max-end-gap-seconds", type=float, default=None,
                    help="Flag a .dill as invalid if its last detection is more than this "
                         "many seconds before the file's nominal end time. Catches "
                         "cleanly-written-but-short files left by tracking runs that "
-                        "stopped early (default: 300).")
+                        "stopped early (default: 300 for tagged, disabled for untagged).")
     return p.parse_args()
 
 
@@ -135,10 +139,15 @@ def main():
         print("ERROR: resultdir not set or does not exist.", file=sys.stderr)
         sys.exit(2)
 
-    track_dir = os.path.join(resultdir, "data_tracked")
+    profile, _ = tracking_settings(settings, args.untagged, args.tracklet_join_threshold)
+    track_dir = os.path.join(resultdir, profile.directory)
     if not os.path.exists(track_dir):
         print(f"ERROR: tracking directory does not exist: {track_dir}", file=sys.stderr)
         sys.exit(2)
+
+    max_gap = args.max_end_gap_seconds
+    if max_gap is None and not args.untagged:
+        max_gap = 300.0
 
     dates = []
     for d in args.dates:
@@ -157,7 +166,7 @@ def main():
     for d in dates:
         n_files, n_invalid, n_removed, invalid_paths = _scan_day(
             track_dir, d, args.dry_run, args.verbose, args.num_workers,
-            args.max_end_gap_seconds,
+            max_gap, args.untagged,
         )
         total_files += n_files
         total_invalid += n_invalid
@@ -176,7 +185,7 @@ def main():
     else:
         print(f"[total] files={total_files} invalid={total_invalid} removed={total_removed}")
         if total_removed > 0:
-            print("Re-run get_fileinfo.py so save_tracking_outinfo.parquet reflects the deletions.")
+            print(f"Re-run get_fileinfo.py so {profile.catalog}.parquet reflects the deletions.")
 
 
 if __name__ == "__main__":

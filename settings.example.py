@@ -84,6 +84,9 @@ metrics_settings = {
 }
 
 ## tracking
+# Untagged jobs inherit track_settings; override scheduling knobs here if needed.
+track_untagged_settings = {"tracklet_join_threshold": 0.4}
+
 track_settings = {
     "mm_per_pixel": 432 / 4833,  # Physical scale for tagged tracking
     "temp_path": '/path/to/your/tracking-tmpfiles/',

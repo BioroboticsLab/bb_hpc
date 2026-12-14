@@ -24,6 +24,8 @@ CLI options let you pick which caches to (re)build and which path set to use.
 import os
 import sys
 import argparse
+from pathlib import Path
+from bb_hpc.src.tracking_profile import TrackingProfile, tracking_settings
 from datetime import datetime, timezone
 
 
@@ -143,6 +145,18 @@ def build_outinfo_parquets(resultdir: str, cache_dir: str) -> tuple[str, str]:
         extension="dill",
         outname="save_tracking_outinfo",
     )
+    default, _ = tracking_settings(settings, untagged=True)
+    profiles = {default}
+    for path in (Path(resultdir) / "data_tracked_untagged").glob("join_*"):
+        if path.is_dir():
+            try:
+                profile = TrackingProfile(True, float(path.name[5:]))
+            except ValueError:
+                continue
+            if path.name == profile.directory.name:
+                profiles.add(profile)
+    for profile in profiles:
+        build_outinfo(Path(resultdir) / profile.directory, cache_dir, "dill", profile.catalog)
     return detect_cache, track_cache
 
 

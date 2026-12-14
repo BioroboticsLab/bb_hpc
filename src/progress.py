@@ -39,9 +39,10 @@ from typing import Iterable, Sequence
 import pandas as pd
 
 from bb_hpc.src import generate as G
-from bb_hpc.src.fileinfo import get_bbb_file_path
+from bb_hpc.src.fileinfo import get_bbb_file_path, scan_outinfo
+from bb_hpc.src.tracking_profile import TrackingProfile
 
-STAGES = ("detect", "save_detect", "tracking", "frame_extract", "background", "rpi")
+STAGES = ("detect", "save_detect", "tracking", "tracking_untagged", "frame_extract", "background", "rpi")
 BACKENDS = ("k8s", "slurm", "docker")
 
 #: Statuses that mean "the submitter will schedule this unit".
@@ -284,7 +285,7 @@ class ProgressReport:
         for name, sp in self.stages.items():
             if not sp.available:
                 continue
-            cmd = build_command(name, sp, backend)
+            cmd = build_command(name, sp, backend, self.config.get("tracklet_join_threshold", 0.4))
             if cmd:
                 cmds[name] = cmd
         return cmds
@@ -493,12 +494,14 @@ def detect_progress(resultdir: str, dates: Sequence[str]) -> StageProgress:
 
 
 def _window_stage(stage: str, resultdir: str, dates: Sequence[str],
-                  outinfo_name: str, interval_hours: int = 1) -> StageProgress:
+                  outinfo_name: str, interval_hours: int = 1, fallback_dir=None) -> StageProgress:
     cache_dir = _cache_dir(resultdir)
     df_bbb = _read_latest(cache_dir, "bbb_info_*.parquet")
     if df_bbb is None:
         return _unavailable(stage, "bbb_info_*.parquet missing (run `python -m bb_hpc.get_fileinfo`)")
     df_out = _read_one(cache_dir, outinfo_name)
+    if df_out is None and fallback_dir is not None and not os.path.exists(os.path.join(cache_dir, outinfo_name)):
+        df_out = scan_outinfo(fallback_dir, "dill")
     if df_out is None:
         return _unavailable(stage, f"{outinfo_name} missing (run `python -m bb_hpc.get_fileinfo`)")
 
@@ -642,13 +645,14 @@ _SUBMIT_MODULE = {
     "detect": "detect_submit",
     "save_detect": "save_detect_submit",
     "tracking": "tracking_submit",
+    "tracking_untagged": "tracking_untagged_submit",
     "frame_extract": "frame_extract_submit",
     "background": "background_submit",
     "rpi": "detect_rpi_submit",
 }
 
 
-def build_command(stage: str, sp: StageProgress, backend: str = "k8s") -> str | None:
+def build_command(stage: str, sp: StageProgress, backend: str = "k8s", tracklet_join_threshold=0.4) -> str | None:
     """The exact command that will redo this stage's pending units. None when nothing pends."""
     if backend not in BACKENDS:
         raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
@@ -658,6 +662,8 @@ def build_command(stage: str, sp: StageProgress, backend: str = "k8s") -> str | 
 
     mod = f"bb_hpc.running_{backend}.{_SUBMIT_MODULE[stage]}"
     flags = ""
+    if stage == "tracking_untagged":
+        flags = f" --tracklet-join-threshold {tracklet_join_threshold}"
     if stage == "detect":
         # Plain --use-fileinfo skips a 0-byte stub by name, so it would never redo
         # one. --check-read-bbb forces a real validity check.
@@ -696,6 +702,7 @@ def build_report(
     background_settings: dict | None = None,
     rpi_clahe: bool = True,
     interval_hours: int = 1,
+    tracklet_join_threshold: float = 0.4,
 ) -> ProgressReport:
     """Compute one atomic snapshot across `stages` for `dates`."""
     stages = tuple(stages)
@@ -711,6 +718,12 @@ def build_report(
         out["save_detect"] = save_detect_progress(resultdir, dates, interval_hours)
     if "tracking" in stages:
         out["tracking"] = tracking_progress(resultdir, dates, interval_hours)
+    if "tracking_untagged" in stages:
+        profile = TrackingProfile(True, tracklet_join_threshold)
+        out["tracking_untagged"] = _window_stage(
+            "tracking_untagged", resultdir, dates, profile.catalog + ".parquet", interval_hours,
+            os.path.join(resultdir, profile.directory),
+        )
     if "frame_extract" in stages:
         out["frame_extract"] = frame_extract_progress(videodir, frames_dir, dates, frame_extract_settings)
     if "background" in stages:
@@ -721,7 +734,7 @@ def build_report(
     config = {
         "resultdir": resultdir, "pipeline_root": pipeline_root, "videodir": videodir,
         "pi_videodir": pi_videodir, "frames_dir": frames_dir, "backgrounds_dir": backgrounds_dir,
-        "interval_hours": interval_hours,
+        "interval_hours": interval_hours, "tracklet_join_threshold": tracklet_join_threshold,
     }
     return ProgressReport(
         generated_at=datetime.now(timezone.utc), config=config,

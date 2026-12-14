@@ -33,6 +33,7 @@ JOB_MODULES = {
     "detect":      "bb_hpc.running_slurm.detect_submit",
     "save_detect": "bb_hpc.running_slurm.save_detect_submit",
     "tracking":    "bb_hpc.running_slurm.tracking_submit",
+    "tracking_untagged": "bb_hpc.running_slurm.tracking_untagged_submit",
     "detect_rpi":  "bb_hpc.running_slurm.detect_rpi_submit",
 }
 
@@ -151,6 +152,15 @@ def main():
 
     module    = JOB_MODULES[args.job]
     state_dir = resolve_state_dir(args.job, args.state_dir)
+    if args.job == "tracking_untagged":
+        from bb_hpc.src.tracking_profile import tracking_settings
+        parser = argparse.ArgumentParser(add_help=False)
+        parser.add_argument("--tracklet-join-threshold", type=float)
+        opts, _ = parser.parse_known_args(shlex.split(args.extra_args))
+        profile, _ = tracking_settings(load_settings_paths(), True, opts.tracklet_join_threshold)
+        state_dir = state_dir / profile.directory.name
+        # Freeze the resolved setting for the duration of a multi-day submission.
+        args.extra_args += " --tracklet-join-threshold " + profile.key
     done_path = state_dir / "submitted_days.json"
     log_path  = state_dir / "drip_submit.log"
 

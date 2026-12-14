@@ -549,7 +549,7 @@ def list_bbb_files(
 
 OUTINFO_COLUMNS = ["cam_id", "from_dt", "to_dt", "modified_time"]
 
-def build_outinfo(output_dir, CACHE_DIR, extension, outname):
+def scan_outinfo(output_dir, extension):
     # Helper to read existing outputs
     rows = []
     pattern = os.path.join(output_dir, f"*.{extension}")
@@ -566,7 +566,11 @@ def build_outinfo(output_dir, CACHE_DIR, extension, outname):
     # Always declare the schema: pd.DataFrame([]) has ZERO columns, and a
     # column-less parquet makes every reader KeyError. That is the normal state
     # early in a season, before the first output of this stage exists.
-    df = pd.DataFrame(rows, columns=OUTINFO_COLUMNS)
+    return pd.DataFrame(rows, columns=OUTINFO_COLUMNS)
+
+
+def build_outinfo(output_dir, CACHE_DIR, extension, outname):
+    df = scan_outinfo(output_dir, extension)
     outpath = os.path.join(CACHE_DIR, f'{outname}.parquet')
     df.to_parquet(outpath, index=False)
     print(f"Wrote {len(df)} rows to {outpath}")
@@ -1008,7 +1012,7 @@ def is_dill_file_valid(dill_file):
     return True
 
 
-def is_dill_file_valid_deep(dill_file, max_end_gap_seconds=300.0):
+def is_dill_file_valid_deep(dill_file, max_end_gap_seconds=300.0, allow_empty_batch=False):
     """
     Deep validation for a tracking .dill file. Two checks:
 
@@ -1053,7 +1057,7 @@ import dill
 
 dill_file = {dill_file!r}
 to_dt_posix = {to_dt_posix!r}
-max_end_gap = {float(max_end_gap_seconds)!r}
+max_end_gap = {max_end_gap_seconds!r}
 
 try:
     size = os.path.getsize(dill_file)
@@ -1079,12 +1083,12 @@ try:
                 break  # clean EOF at end-of-file
             try:
                 batch = dill.load(f)
+                if {allow_empty_batch!r} and pos == 0 and f.tell() == size and isinstance(batch, list) and not batch:
+                    sys.exit(0)  # worker observed frames, exhausted the reader, and found no eligible bees
                 if f.tell() <= pos:
                     sys.exit(1)  # no progress -> invalid
             except EOFError:
-                if f.tell() == size:
-                    break  # clean terminal EOF
-                sys.exit(1)  # premature EOF -> invalid
+                sys.exit(1)  # pos < size: a record started but did not finish
             except Exception:
                 sys.exit(1)  # decode error -> invalid
             try:
@@ -1101,7 +1105,7 @@ except Exception:
 if to_dt_posix is not None:
     if max_ts is None:
         sys.exit(1)  # parsed cleanly but contains no usable detections
-    if (to_dt_posix - max_ts) > max_end_gap:
+    if max_end_gap is not None and (to_dt_posix - max_ts) > max_end_gap:
         sys.exit(1)  # tracking stopped well before the nominal end of the window
 
 sys.exit(0)

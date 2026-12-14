@@ -417,3 +417,33 @@ python -m bb_hpc.scan_and_remove_invalid_bbb_files --dates 20160819 --deep-check
 ---
 
 **Tip:** Always run FileInfo before Save-Detect or Tracking to ensure efficient incremental processing.
+
+### Untagged in-hive tracking
+
+Install the version of `bb_tracking` supporting `only_untagged_bees` in the
+worker environment (including Docker or Kubernetes images). The existing
+`tracking_submit` module runs tagged tracking at its historical 0.5 joining
+threshold. Submit the same dates independently for the three non-tag detection
+classes (untagged, on-glass and in-cell):
+
+```bash
+python -m bb_hpc.running_slurm.tracking_untagged_submit --dates 20260902
+python -m bb_hpc.running_slurm.tracking_untagged_submit --dates 20260902 --tracklet-join-threshold 0.5
+```
+
+Use the same module name under `running_k8s` or `running_docker`. The untagged
+stage inherits scheduling settings from `track_settings`. Set overrides in
+`track_untagged_settings`, including `tracklet_join_threshold` (default 0.4).
+The CLI takes precedence. The first-stage detection threshold is 0.6.
+
+Outputs use the configured tracking window (one hour by default) and are stored in `data_tracked_untagged/join_0.4/` (or the
+selected threshold). Each row keeps the original detection class and track ID.
+Decoded bee ID and confidence are empty. A completed window containing frames
+but no eligible detections contains one serialized empty list. A window with no
+frames fails. Tagged jobs continue to write to `data_tracked/`.
+
+Refresh output catalogs with `python -m bb_hpc.get_fileinfo`. Report untagged
+progress with `--stages tracking_untagged` and select a custom run with
+`--tracklet-join-threshold`. The same option selects the threshold for
+`scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
+`--job tracking_untagged` and passes threshold overrides through `--extra-args`.

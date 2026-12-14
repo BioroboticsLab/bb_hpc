@@ -813,3 +813,23 @@ def test_stage_with_no_units_has_undefined_pct():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_untagged_threshold_isolates_jobs_catalogs_and_resubmit_commands(tmp_path):
+    resultdir = _seed_window_catalogs(tmp_path)
+    for threshold in (0.4, 0.5):
+        profile = G.TrackingProfile(True, threshold)
+        if threshold == 0.4:
+            outinfo([(0, dt(1, 10), dt(1, 11), dt(1, 13))]).to_parquet(
+                os.path.join(resultdir, "bbb_fileinfo", profile.catalog + ".parquet"))
+        report = P.build_report(resultdir=resultdir, dates=["20260701"],
+                                stages=["tracking_untagged"], tracklet_join_threshold=threshold)
+        pending = report.stages["tracking_untagged"].pending_units()
+        jobs = [job for chunk in G.generate_jobs_tracking(
+            resultdir, "/repo", "/tmp", ["20260701"], profile=profile)
+                for job in chunk["job_args_list"]]
+        assert len(jobs) == (3 if threshold == 0.4 else 4)
+        assert {(j["cam_id"], j["from_dt"]) for j in jobs} == set(zip(pending.cam_id, pending.from_dt))
+        assert all(j["untagged"] and j["tracklet_join_threshold"] == threshold for j in jobs)
+        assert all(j["save_path"].endswith(str(profile.directory)) for j in jobs)
+        assert f"tracking_untagged_submit --tracklet-join-threshold {threshold}" in report.commands()["tracking_untagged"]

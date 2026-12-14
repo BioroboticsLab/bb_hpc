@@ -4,12 +4,13 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 from bb_hpc import settings
+from bb_hpc.src.tracking_profile import tracking_settings
 from bb_hpc.src.generate import generate_jobs_tracking
 from bb_hpc.src.repo_guard import assert_clean_repo_root
 from bb_hpc.running_k8s.k8s_utils import resolve_workers, apply_workers_env, job_ttl_spec
 
 
-def parse_args():
+def parse_args(untagged=False):
     now = datetime.now(timezone.utc)
     today = now.strftime("%Y%m%d")
     yesterday = (now - timedelta(days=1)).strftime("%Y%m%d")
@@ -22,6 +23,8 @@ def parse_args():
                         "is true, else WORKERS_PER_POD). Overrides track_settings and global env.")
     p.add_argument("--dry-run", action="store_true",
                    help="Write filelists & Job spec, but do not kubectl apply.")
+    if untagged:
+        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
     return p.parse_args()
 
 def _map_path_local_to_hpc(p: str, pairs: list[tuple[Path, Path]]) -> str:
@@ -159,8 +162,9 @@ exit $rc
     return job
 
 
-def main():
-    args = parse_args()
+def main(untagged=False):
+    args = parse_args(untagged)
+    profile, s = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
 
     # ---------- derive paths ----------
     # Use LOCAL roots to enumerate and map to HPC paths for the Pod.
@@ -175,11 +179,10 @@ def main():
     # Where to write filelists on the submission machine (LOCAL) and
     # where the Pod will read the same directory (HPC path)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    filelist_dir_host = Path(settings.jobdir_local) / "k8s" / "tracking" / stamp
-    filelist_dir_pod  = Path(settings.jobdir_hpc)   / "k8s" / "tracking" / stamp
+    filelist_dir_host = Path(settings.jobdir_local) / "k8s" / profile.job_key / stamp
+    filelist_dir_pod  = Path(settings.jobdir_hpc)   / "k8s" / profile.job_key / stamp
 
     # ---------- generator knobs ----------
-    s = settings.track_settings
     chunk_size     = int(s.get("chunk_size", 1))
     maxjobs        = s.get("maxjobs", None)
     interval_hours = int(s.get("interval_hours", 1))
@@ -225,7 +228,7 @@ def main():
 
     # ---------- build batches ----------
     batches = list(generate_jobs_tracking(
-        mm_per_pixel   = s.get("mm_per_pixel"),
+        profile        = profile,
         RESULTDIR      = str(resultdir_local),
         PIPELINE_ROOT  = str(pipeline_local),
         TEMP_DIR       = str(temp_dir),

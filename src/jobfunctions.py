@@ -607,19 +607,19 @@ def job_for_tracking_chunk(job_args_list):
     is defined inline as _track_one to keep this fully self-contained (no reliance
     on bb_hpc being importable in the worker).
     """
-    def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id, mm_per_pixel=None):
+    def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
+                   untagged=False, tracklet_join_threshold=None):
         import bb_tracking.models, bb_tracking.features
         import bb_tracking.repository_tracker
         import os
         import dill
         import shutil
-        import numpy as np
+        import tempfile
 
-        if mm_per_pixel is None:
-            mm_per_pixel = 432 / 4833
-        if not np.isfinite(mm_per_pixel) or mm_per_pixel <= 0:
-            raise ValueError("mm_per_pixel must be finite and positive")
-        print(f"[tracking] cam={cam_id} mm_per_pixel={mm_per_pixel}", flush=True)
+        if tracklet_join_threshold is None:
+            tracklet_join_threshold = 0.4 if untagged else 0.5
+        if not 0 <= tracklet_join_threshold <= 1 or (not untagged and tracklet_join_threshold != 0.5):
+            raise ValueError("Invalid joining threshold for the selected population")
 
         # use the same file-name generating function used by bb_binary
         from bb_binary.parsing import get_video_fname
@@ -728,6 +728,10 @@ def job_for_tracking_chunk(job_args_list):
                         prev_frame_id = frame_id
 
                 except Exception as e1:
+                    if untagged:
+                        # Replaying a partially yielded reader would duplicate frames.
+                        # Fail this window so a retry starts with a fresh tracker.
+                        raise
                     # Fallback: pass-through with per-frame monotonic guard.
                     # Log every tier: a deterministic failure (e.g. a repo the walk
                     # cannot parse) raises identically in all three, and silence here
@@ -755,8 +759,7 @@ def job_for_tracking_chunk(job_args_list):
                         for item in gen3:
                             yield item
 
-            # Monkey-patch
-            _dw.iterate_bb_binary_repository = _iter_wrap
+
         # ---- end compatibility patch ----
 
         # ---- Empty-frame compatibility patch for scipy.cKDTree ----
@@ -777,15 +780,13 @@ def job_for_tracking_chunk(job_args_list):
             if n == 0:
                 return _orig_ckdtree(np.empty((0, 2)), *a, **kw)
             return _orig_ckdtree(data, *a, **kw)
-        _sp_spatial.cKDTree = _ckdtree_empty_safe
         # ---- end empty-frame patch ----
 
         output_filename_tmp = os.path.join(temp_path,get_video_fname(cam_id, from_dt, to_dt)+'.dill.tmp')
         output_filename = os.path.join(save_path,get_video_fname(cam_id, from_dt, to_dt)+'.dill')
 
-        # these thresholds are the same as David used:  0.6 and 0.5
+        # Detection-to-tracklet association is identical for both populations.
         detection_classification_threshold = 0.6
-        tracklet_classification_threshold = 0.5
 
         model_dir = os.getenv('CONDA_PREFIX') + '/pipeline_models'
         detection_model_path = os.path.join(model_dir, 'detection_model_4.json')
@@ -793,11 +794,10 @@ def job_for_tracking_chunk(job_args_list):
         detection_model = bb_tracking.models.load_xgb_model(detection_model_path)
         tracklet_model = bb_tracking.models.load_xgb_model(tracklet_model_path)
 
-        transform = np.diag([mm_per_pixel, mm_per_pixel, 1.0])
+        if untagged and (detection_model is None or tracklet_model is None):
+            raise RuntimeError("Could not load tracking models")
 
-        def homography_fn(cam_id, dt):
-            return transform
-
+        px_per_cm_approx = 4833/43.2  # convert previously used thresholds to pixels, because now not applying the homography in the first step
 
         detection_kwargs = dict(
             max_distance_per_second = 30.0,
@@ -813,18 +813,32 @@ def job_for_tracking_chunk(job_args_list):
             max_seconds_gap=4.0,
             tracklet_feature_fn=bb_tracking.features.get_track_features,
             tracklet_cost_fn=lambda features: 1 - tracklet_model.predict_proba(features)[:, 1],
-            max_cost=1.0 - tracklet_classification_threshold
+            max_cost=1.0 - tracklet_join_threshold
             )
 
-        tracker = bb_tracking.repository_tracker.RepositoryTracker(repo_path,
-                                                                        dt_begin=from_dt, dt_end=to_dt,
-                                                                          cam_ids=(cam_id,),
-                                                                          tracklet_kwargs=detection_kwargs,
-                                                                          track_kwargs=tracklet_kwargs,
-                                                                          homography_fn=homography_fn,
-                                                                          repo_kwargs=dict(only_tagged_bees=True, fix_negative_timestamps=True),
-                                                                          progress_bar=None, use_threading=False)
-     
+        repo_kwargs = dict(only_tagged_bees=not untagged, fix_negative_timestamps=True)
+        if untagged:
+            # Only the new population requires the updated reader.
+            repo_kwargs.update(only_untagged_bees=True, cam_id=cam_id)
+        tracker = bb_tracking.repository_tracker.RepositoryTracker(
+            repo_path, dt_begin=from_dt, dt_end=to_dt, cam_ids=(cam_id,),
+            tracklet_kwargs=detection_kwargs, track_kwargs=tracklet_kwargs,
+            repo_kwargs=repo_kwargs, progress_bar=None, use_threading=False,
+        )
+
+        frames_read = 0
+        detections_read = 0
+        if untagged:
+            source = tracker.generator
+            def counted_frames():
+                nonlocal frames_read, detections_read
+                for frame in source():
+                    if frame[0] == cam_id:
+                        frames_read += 1
+                        detections_read += len(frame[3])
+                    yield frame
+            tracker.generator = counted_frames
+
         # open the output file and write as results are generated
         def process_track(track, cam_id, results_file):
             batch = []
@@ -843,6 +857,13 @@ def job_for_tracking_chunk(job_args_list):
         iterator_error = None
         had_track_error = False
         tracks_written = 0
+        if untagged:
+            # Publish atomically even if scratch and final storage are different mounts.
+            staging = tempfile.TemporaryDirectory(dir=save_path, prefix=".tracking-")
+            output_filename_tmp = os.path.join(staging.name, "tracks.dill.tmp")
+        if _orig_iterate is not None:
+            _dw.iterate_bb_binary_repository = _iter_wrap
+        _sp_spatial.cKDTree = _ckdtree_empty_safe
         try:
             with open(output_filename_tmp, "wb") as results_file:
                 tracker_iter = iter(tracker)
@@ -888,12 +909,27 @@ def job_for_tracking_chunk(job_args_list):
                         if hasattr(track, 'timestamps'):
                             print(f"Timestamps: {track.timestamps}")
                         continue
+                if untagged:
+                    if had_track_error:
+                        raise RuntimeError("Failed to serialize one or more untagged tracks")
+                    if success and frames_read and not detections_read:
+                        dill.dump([], results_file)
+            if untagged:
+                if not success or os.path.getsize(output_filename_tmp) == 0:
+                    raise RuntimeError(f"Incomplete untagged window: frames={frames_read}, "
+                                       f"detections={detections_read}, tracks={tracks_written}") from iterator_error
+                os.replace(output_filename_tmp, output_filename)
+                print(f"untagged tracking done: frames={frames_read} tracks={tracks_written} "
+                      f"join={tracklet_join_threshold} -> {output_filename}", flush=True)
+                return
         finally:
             # Restore the patched globals so they do not leak to other jobs in this
             # process, and so the next window does not wrap the wrapper.
             _sp_spatial.cKDTree = _orig_ckdtree
             if _orig_iterate is not None:
                 _dw.iterate_bb_binary_repository = _orig_iterate
+            if untagged:
+                staging.cleanup()
 
         try:
             tmp_size = os.path.getsize(output_filename_tmp)
@@ -953,13 +989,15 @@ def job_for_tracking_chunk(job_args_list):
     return True
 
 
-def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id, mm_per_pixel=None):
+def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
+                     untagged=False, tracklet_join_threshold=None):
     """Track a single one-hour window. Thin wrapper around job_for_tracking_chunk so
     existing direct callers (k8s run_tracking, bench harness) keep working unchanged.
     """
     return job_for_tracking_chunk([dict(
         repo_path=repo_path, save_path=save_path, temp_path=temp_path,
-        from_dt=from_dt, to_dt=to_dt, cam_id=cam_id, mm_per_pixel=mm_per_pixel,
+        from_dt=from_dt, to_dt=to_dt, cam_id=cam_id,
+        untagged=untagged, tracklet_join_threshold=tracklet_join_threshold,
     )])
 #################################################################
 ##### RPI - DETECT

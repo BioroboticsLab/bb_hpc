@@ -6,11 +6,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import subprocess
 
 from bb_hpc import settings
+from bb_hpc.src.tracking_profile import tracking_settings
 from bb_hpc.src.generate import generate_jobs_tracking
 from bb_hpc.src.repo_guard import assert_clean_repo_root
 
 
-def parse_args():
+def parse_args(untagged=False):
     p = argparse.ArgumentParser(description="Submit tracking shards to local Docker")
     p.add_argument("--dates", nargs="+", required=True,
                    help="YYYYMMDD strings (UTC). Example: 20160719 20160720")
@@ -21,6 +22,8 @@ def parse_args():
     p.add_argument("--containers-per-gpu", type=int,
                    default=int(settings.docker.get("containers_per_gpu", 1)),
                    help="How many containers to run per GPU (default 1).")
+    if untagged:
+        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
     return p.parse_args()
 
 def list_gpu_ids(request: str):
@@ -123,11 +126,11 @@ python -u {shlex.quote(runner_path)} {shlex.quote(filelist_container)}
     return parts
 
 
-def main():
-    args = parse_args()
+def main(untagged=False):
+    args = parse_args(untagged)
+    profile, s_track = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
 
     # Generator knobs (from settings)
-    s_track        = settings.track_settings
     chunk_size     = int(s_track.get("chunk_size", 1))
     maxjobs        = s_track.get("maxjobs", None)
     interval_hours = int(s_track.get("interval_hours", 1))
@@ -140,8 +143,8 @@ def main():
     # Filelists locations
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     host  = socket.gethostname()
-    filelist_dir_host = Path(settings.jobdir_local) / "docker" / "tracking" / host / stamp
-    filelist_dir_ctr  = Path(settings.jobdir_hpc)   / "docker" / "tracking" / host / stamp
+    filelist_dir_host = Path(settings.jobdir_local) / "docker" / profile.job_key / host / stamp
+    filelist_dir_ctr  = Path(settings.jobdir_hpc)   / "docker" / profile.job_key / host / stamp
 
     # Docker knobs (define BEFORE we need 'binds')
     dkr       = settings.docker
@@ -160,7 +163,7 @@ def main():
 
     # Build batches
     batches = list(generate_jobs_tracking(
-        mm_per_pixel   = s_track.get("mm_per_pixel"),
+        profile        = profile,
         RESULTDIR      = str(settings.resultdir_local),
         PIPELINE_ROOT  = str(settings.pipeline_root_local),
         TEMP_DIR       = str(temp_dir),
@@ -203,7 +206,10 @@ def main():
         if len(gpus_for_workers) > len(shards):
             gpus_for_workers = gpus_for_workers[:len(shards)]
 
+    total_shards = len(shards)
+
     def worker(gpu_id: str | None):
+        failures = 0
         while True:
             try:
                 f = shards.pop(0)
@@ -218,13 +224,16 @@ def main():
             print(f"Starting: {shlex.join(cmd)}", flush=True)
             rc = subprocess.call(cmd)
             print(f"Finished {f.name} -> rc={rc}", flush=True)
+            failures += int(rc != 0)
+        return failures
 
     with ThreadPoolExecutor(max_workers=max(1, len(gpus_for_workers))) as ex:
         futs = [ex.submit(worker, gid) for gid in (gpus_for_workers or [None])]
-        for _ in as_completed(futs):
-            pass
+        failed = sum(future.result() for future in as_completed(futs))
 
-    print(f"Completed {len(shards)+0} container runs.")
+    print(f"Completed {total_shards} container runs, {failed} failed.")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
