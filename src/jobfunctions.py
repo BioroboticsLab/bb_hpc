@@ -770,6 +770,7 @@ def job_for_tracking_chunk(job_args_list):
         # with an empty-tree-aware wrapper so the frame is still yielded but
         # contains no neighbors. Scoped via try/finally further below so the
         # patch is restored when this function returns.
+        import numpy as np
         import scipy.spatial as _sp_spatial
         _orig_ckdtree = _sp_spatial.cKDTree
         def _ckdtree_empty_safe(data, *a, **kw):
@@ -797,19 +798,15 @@ def job_for_tracking_chunk(job_args_list):
         if untagged and (detection_model is None or tracklet_model is None):
             raise RuntimeError("Could not load tracking models")
 
-        px_per_cm = 4833 / 43.2
-        # The untagged limits are in mm/s. Preserve the historical tagged gates.
-        distance_scale = 1.0 if untagged else px_per_cm
-        homography_fn = None
-        if untagged:
-            import numpy as np
-            mm_per_px = 10 / px_per_cm
-            H = np.diag([mm_per_px, mm_per_px, 1.0])
-            def homography_fn(cam_id, dt):
-                return H
+        # Both trained models use hive distances in millimetres.
+        mm_per_pixel = 432 / 4833
+        transform = np.diag([mm_per_pixel, mm_per_pixel, 1.0])
+
+        def homography_fn(cam_id, dt):
+            return transform
 
         detection_kwargs = dict(
-            max_distance_per_second = 30.0 * distance_scale,
+            max_distance_per_second = 30.0,
             n_features=18,
             detection_feature_fn=bb_tracking.features.get_detection_features,
             detection_cost_fn=lambda features: 1 - detection_model.predict_proba(features)[:, 1],
@@ -817,7 +814,7 @@ def job_for_tracking_chunk(job_args_list):
             )
 
         tracklet_kwargs = dict(
-            max_distance_per_second = 20.0 * distance_scale,
+            max_distance_per_second = 20.0,
             n_features=14,
             max_seconds_gap=4.0,
             tracklet_feature_fn=bb_tracking.features.get_track_features,

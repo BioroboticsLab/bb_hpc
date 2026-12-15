@@ -448,8 +448,9 @@ progress with `--stages tracking_untagged` and select a custom run with
 `scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
 `--job tracking_untagged` and passes threshold overrides through `--extra-args`.
 
-For this experiment the untagged tracker receives a pixel-to-millimetre
-homography (432 mm per 4833 pixels), with speed limits of 30 and 20 mm/s.
+Tagged and untagged tracking use a pixel-to-millimetre homography
+(432 mm per 4833 pixels). The speed gates are 30 mm/s when linking
+detections and 20 mm/s when joining tracklets.
 The classifier sees physical coordinates and the saved rows retain original
 pixel positions. Use a separate result root to compare with pixel-feature
 outputs from the same population and joining threshold.

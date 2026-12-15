@@ -54,16 +54,11 @@ def exercise(root):
         threshold = kwargs.get("tracklet_join_threshold", 0.4 if kwargs else 0.5)
         assert tracker_args["track_kwargs"]["max_cost"] == pytest.approx(1 - threshold)
         assert tracker_args["tracklet_kwargs"]["max_cost"] == pytest.approx(0.4)
-        if kwargs.get("untagged"):
-            import numpy as np
-            transform = tracker_args["homography_fn"](2, begin)
-            np.testing.assert_allclose(transform, np.diag([432 / 4833, 432 / 4833, 1]))
-            assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == 30
-            assert tracker_args["track_kwargs"]["max_distance_per_second"] == 20
-        else:
-            assert tracker_args["homography_fn"] is None
-            assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == pytest.approx(30 * 4833 / 43.2)
-            assert tracker_args["track_kwargs"]["max_distance_per_second"] == pytest.approx(20 * 4833 / 43.2)
+        import numpy as np
+        transform = tracker_args["homography_fn"](2, begin)
+        np.testing.assert_allclose(transform, np.diag([432 / 4833, 432 / 4833, 1]))
+        assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == 30
+        assert tracker_args["track_kwargs"]["max_distance_per_second"] == 20
         output, = folder.glob("*.dill")
         assert is_dill_file_valid_deep(str(output), allow_empty_batch=bool(kwargs))
         batches = []
@@ -75,6 +70,7 @@ def exercise(root):
     end = start + timedelta(seconds=2)
     tagged = run("tagged", start, end)
     assert {row[7] for batch in tagged for row in batch} == {1}
+    assert {(r[3], r[4], len(r)) for batch in tagged for r in batch} == {(100, 200, 11)}
     untagged = run("untagged", start, end, untagged=True, tracklet_join_threshold=0.45)
     rows = [row for batch in untagged for row in batch]
     assert {(r[3], r[4]) for r in rows} == {(10, 100), (510, 100), (1010, 100)}
