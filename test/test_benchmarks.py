@@ -103,6 +103,16 @@ def test_find_hour_files_keeps_the_link_for_the_start_of_the_hour(tmp_path):
         "2026/08/14/18/00/Cam_0_2026-08-14T18_00_51Z--2026-08-14T18_01_50Z.bbb"])
 
 
+def test_find_hour_files_includes_the_link_in_the_directory_at_the_end_of_the_hour(tmp_path):
+    repo = tmp_path / "repo"
+    _bbb(repo, "2026/08/14/18/40", 6, "2026-08-14T18_59_22Z", "2026-08-14T19_00_21Z")
+    _bbb(repo, "2026/08/14/19/00", 6, "2026-08-14T18_59_22Z", "2026-08-14T19_00_21Z")
+    _bbb(repo, "2026/08/14/19/00", 6, "2026-08-14T19_00_22Z", "2026-08-14T19_01_21Z")  # after the hour
+    t0 = datetime(2026, 8, 14, 18, tzinfo=timezone.utc)
+    files = staging.find_hour_files(repo, 6, t0, t0.replace(hour=19))
+    assert sorted(f["rel_path"].split("/Cam")[0] for f in files) == ["2026/08/14/18/40", "2026/08/14/19/00"]
+
+
 # --------------------------------------------------------------------------- #
 # staging of a manifest
 # --------------------------------------------------------------------------- #
@@ -241,6 +251,34 @@ def test_run_records_repeats_failures_and_groups(staged, monkeypatch):
     assert out["excluded"] == {"failed": 2, "purpose=pilot": 1}
     (u,) = out["units"]
     assert u["unit_id"] == "H-L" and u["n_reps"] == 2
+
+
+def test_run_reports_a_worker_killed_by_a_signal(staged, monkeypatch):
+    bench, root = staged
+    (root / "src" / "jobfunctions.py").write_text(FAKE_JOBFUNCTIONS + """
+import signal
+_orig = job_for_save_detect_chunk
+def job_for_save_detect_chunk(job_args_list):
+    if job_args_list[0]["cam_id"] == 1:
+        os.kill(os.getpid(), signal.SIGKILL)
+    return _orig(job_args_list)
+""")
+    row = run_group(bench, "save_detect", workers=2, root=root)
+    assert row["rc"] == -9
+    assert (row["units_expected"], row["units_recorded"]) == (2, 1)
+    (g,) = summary.summarize(bench, quiet=True)["groups"]
+    assert g["units_missing"] == 1
+
+
+def test_run_refuses_fewer_cores_than_workers(staged):
+    bench, root = staged
+    import os
+    if not hasattr(os, "sched_setaffinity"):
+        with pytest.raises(SystemExit, match="Linux"):
+            run_group(bench, "save_detect", workers=2, cores=[0], root=root)
+    else:
+        with pytest.raises(SystemExit, match="one core per worker"):
+            run_group(bench, "save_detect", workers=2, cores=[0], root=root)
 
 
 def test_run_refuses_cuda_where_there_is_none(staged):

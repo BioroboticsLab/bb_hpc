@@ -77,8 +77,9 @@ def assign(units, reps, workers):
     """Work items (unit_id, rep) for each worker.
 
     Repetition k processes the units rotated by k-1, so each repetition starts on a
-    different unit. Items are dealt round-robin, so with N workers and N repetitions
-    each worker sees every unit once, and with one repetition the units are split."""
+    different unit. Items are dealt round-robin, so with N workers and N repetitions,
+    and a number of units that is a multiple of N, each worker sees every unit once;
+    with one repetition the units are split across workers."""
     items = [(u, k) for k in range(1, reps + 1) for u in rotate(units, k - 1)]
     return [items[i::workers] for i in range(workers)]
 

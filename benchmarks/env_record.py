@@ -25,7 +25,7 @@ PACKAGES = ("bb_pipeline", "bb_binary", "bb_tracking", "bb_behavior", "bb_utils"
 def _sh(cmd):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001  a missing tool must not stop the record
         return ""
 
 

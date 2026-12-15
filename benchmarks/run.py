@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from .common import PACKAGE_ROOT, UNIT_TYPE, append_rows, host, now_utc, read_manifest
+from .common import PACKAGE_ROOT, UNIT_TYPE, append_rows, host, now_utc, read_csv, read_manifest
 from .env_record import record_env
 from .worker import assign
 
@@ -90,6 +90,8 @@ def run_group(bench, stage, device="cpu", units=None, load_groups=None, reps=1, 
         raise SystemExit(f"{stage} has no GPU path; use --device cpu")
     if cores and not hasattr(os, "sched_setaffinity"):
         raise SystemExit("--cores needs CPU pinning (Linux); leave it out on this platform")
+    if cores and len(cores) < workers:
+        raise SystemExit(f"--cores lists {len(cores)} core(s) for {workers} workers; give one core per worker")
     if not (bench / "manifest.csv").exists():
         raise SystemExit(f"{bench}/manifest.csv not found: run `stage` first")
     manifest = read_manifest(bench / "manifest.csv")
@@ -123,15 +125,25 @@ def run_group(bench, stage, device="cpu", units=None, load_groups=None, reps=1, 
             rcs.append(p.wait())
             log.close()
         t_end = time.time()
+    expected = sum(map(len, work))
+    recorded = sum(1 for r in read_csv(bench / "timings.csv") if r.get("run_id") == group_id and r.get("kind") == "unit")
+    rc = next((c for c in rcs if c), 0)  # a worker killed by a signal has a negative code
+    if recorded < expected and not rc:
+        rc = 1
     row = dict(group_id=group_id, stage=stage, device=device, purpose=purpose, tag=tag, host=host(),
                n_workers=len(work), reps=reps, units=" ".join(uids), t_start=round(t_start, 3),
                t_end=round(t_end, 3), elapsed_s=round(t_end - t_start, 3),
-               worker_rcs=" ".join(map(str, rcs)), rc=max(rcs), **gpu.stats())
+               worker_rcs=" ".join(map(str, rcs)), rc=rc, units_expected=expected, units_recorded=recorded,
+               **gpu.stats())
     append_rows(bench / "groups.csv", [row])
     for i, rc in enumerate(rcs):
         if rc == 3:
             print(f"worker {i}: device check failed (see {gdir}/w{i}.log); nothing was timed", flush=True)
+        elif rc < 0:
+            print(f"worker {i}: killed by signal {-rc} (e.g. out of memory), see {gdir}/w{i}.log", flush=True)
         elif rc:
             print(f"worker {i}: exit {rc}, see {gdir}/w{i}.log", flush=True)
+    if recorded < expected:
+        print(f"group {group_id}: only {recorded} of {expected} units have a timing row", flush=True)
     print(f"group {group_id}: {row['elapsed_s']} s, exit codes {rcs}", flush=True)
     return row

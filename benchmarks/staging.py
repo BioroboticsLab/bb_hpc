@@ -93,7 +93,7 @@ def find_hour_files(repo, cam_id, t0, t1):
     repo = Path(repo)
     rows, d = [], t0 - timedelta(minutes=20)
     seen_dirs = set()
-    while d < t1:
+    while d <= t1:  # the directory starting at t1 can hold a link to a file that began before t1
         sub = repo / bucket(d)
         d += timedelta(minutes=20)
         if sub in seen_dirs or not sub.is_dir():

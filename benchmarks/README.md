@@ -111,7 +111,9 @@ are staged first.
 
 `run` starts `--workers` processes at once. Units × repetitions are dealt round-robin;
 repetition *k* takes the units rotated by *k*-1. So `--workers 5 --reps 5` gives every
-process each unit once, and `--reps 1` splits the units across processes.
+process each unit once when the number of units is a multiple of five (as with ten
+videos), and `--reps 1` splits the units across processes. `--cores` needs at least one
+core per worker.
 
 ## Outputs
 
@@ -119,7 +121,7 @@ process each unit once, and `--reps 1` splits the units across processes.
 |---|---|
 | `runs/<group_id>/` | fresh per `run`: outputs per worker (`w<i>/`), worker logs, `env.json`, `gpu.csv` (nvidia-smi samples, if present) |
 | `timings.csv` | one row per unit, warm-up, batch or failure: `wall_s`, `cpu_s`, `maxrss_mb`, `model_build_s`, `gpu_peak_mb`, inputs, outputs, `success`, `error`, `purpose`, `worker`, `n_workers`, core and affinity |
-| `groups.csv` | one row per `run`: workers, start and end, `elapsed_s`, exit codes, GPU utilization and memory |
+| `groups.csv` | one row per `run`: workers, start and end, `elapsed_s`, exit codes (`rc` is the first non-zero one; negative = killed by a signal, e.g. out of memory), units expected and recorded, GPU utilization and memory |
 | `validation.csv` | from `validate` |
 | `summary_*.csv`, `estimates.csv` | from `summarize` |
 

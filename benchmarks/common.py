@@ -11,7 +11,7 @@ A benchmark directory (BENCH) holds everything one benchmark writes:
     BENCH/timings.csv         one row per timed unit, warm-up, batch or failure
     BENCH/groups.csv          one row per ``run`` call (concurrent worker group)
     BENCH/validation.csv      output checks (``validate``)
-    BENCH/env.json            hardware and software revisions
+    BENCH/runs/<group_id>/env.json   hardware and software revisions of that run
 """
 import csv
 import fcntl

@@ -91,7 +91,8 @@ alongside, so the change in time is not due only to the restored links.
 ## Notes: differences from the manuscript
 
 - GPU + CPU total: computed 6.55–7.39 cores per hive (5 host cores + 1.32–2.01 + 0.19–0.29
-  + 0.045–0.093). Rounded, that is about 7 cores; the manuscript prints "7–8".
+  + 0.045–0.093). Rounded to the nearest core that is 7–7; the manuscript's "7–8" is the
+  range rounded up to whole cores. The CPU-only total (42.9–47.0) gives 43–47 either way.
 - "About nine times faster on the GPU": computed 8.5–8.9 (lower and higher density).
 - The upper feeder/exit value takes each camera type's busiest day, which are different
   days. The single busiest day (both types together) gives 1.98 instead of 2.01 cores; both

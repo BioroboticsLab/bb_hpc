@@ -187,7 +187,9 @@ def manifest(paper):
                      model="", used_in="clips_tracking;detection_export",
                      reference_output=" ; ".join(rel(x, (RECORDING_ROOT,)) for x in u["archived_output"].split(";")))
         else:
-            r.update(unit_type="pi_clip", utc_start=u["utc_start"], input_path=rel(u["input_path"], (RECORDING_ROOT,)),
+            r["description"] += "; start time is the Pi clock from the file name, timezone not verified"
+            r.update(unit_type="pi_clip", utc_start=u["utc_start"].split(" (")[0],
+                     input_path=rel(u["input_path"], (RECORDING_ROOT,)),
                      model="polo" if u["cam_type"] == "feeder" else "default", used_in="clips_tracking",
                      reference_output=rel(u["archived_output"], (RECORDING_ROOT,)))
         out.append(r)

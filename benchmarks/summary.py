@@ -89,7 +89,9 @@ def group_summary(groups, rows, all_rows=()):
             continue
         n, elapsed = int(g["n_workers"]), fnum(g["elapsed_s"])
         row = dict(group_id=g["group_id"], stage=g["stage"], device=g["device"], n_workers=n,
-                   units_timed=len(rs), units_failed=failed, elapsed_s=elapsed,
+                   units_timed=len(rs), units_failed=failed,
+                   units_missing=max(0, int(fnum(g.get("units_expected"), 0)) - int(fnum(g.get("units_recorded"), 0))),
+                   rc=g.get("rc", ""), elapsed_s=elapsed,
                    wall_s_median=statistics.median(fnum(r["wall_s"]) for r in rs),
                    measured_rate=sum(fnum(r["input_seconds"]) for r in rs) / elapsed)
         for lg, lrs in sorted(_group(rs, ("load_group",)).items()):
@@ -160,7 +162,9 @@ def summarize(bench, workload=None, out_dir=None, quiet=False):
 
 def _print(title, rows, cols):
     print(f"\n{title}")
-    fmt = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v)  # noqa: E731
+
+    def fmt(v):
+        return f"{v:.3f}" if isinstance(v, float) else str(v)
     table = [list(cols)] + [[fmt(r.get(c, "")) for c in cols] for r in rows]
     widths = [max(len(t[i]) for t in table) for i in range(len(cols))]
     for t in table:
