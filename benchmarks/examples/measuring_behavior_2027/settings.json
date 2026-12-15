@@ -1,0 +1,36 @@
+{
+  "notes": [
+    "Settings of the Measuring Behavior 2027 benchmarks (Berlin 2026).",
+    "thread_env: the per-stage exports of the Berlin 2026 Slurm settings; every job had one CPU.",
+    "detect and rpi: the production worker parameters (bb_hpc f1d32fb).",
+    "workload: one hive = two hive cameras recording continuously (48 camera-hours per day, 60 one-minute videos per camera-hour).",
+    "clips_per_day: feeder and exit clips per hive and day; the Berlin 2026 counts of all four hives (one feeder and one exit camera each) divided by four, on the median day and on the day with the most clips of that camera type (make_table1.py recomputes them from workload/pi_clips_per_camday.csv)."
+  ],
+  "thread_env": {
+    "detect": {
+      "TF_CPP_MIN_LOG_LEVEL": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+      "TF_NUM_INTRAOP_THREADS": "1", "TF_NUM_INTEROP_THREADS": "1",
+      "TF_XLA_FLAGS": "--tf_xla_enable_xla_devices=0", "KMP_BLOCKTIME": "0",
+      "KMP_AFFINITY": "granularity=fine,verbose,scatter",
+      "XLA_FLAGS": "--xla_gpu_strict_conv_algorithm_picker=false"
+    },
+    "save_detect": {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"},
+    "track": {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"},
+    "rpi": {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2"}
+  },
+  "detect": {"timestamp_format": "basler", "video_file_type": "basler", "num_threads": 1},
+  "rpi": {
+    "clahe": true, "tag_pixel_diameter": 60.0, "fps": 10, "confidence_filter": 0.001,
+    "polo": {"confidence_threshold": 0.5, "imgsz": 640, "nms_radius": 30}
+  },
+  "hour_minutes": 60,
+  "workload": {
+    "camera_hours_per_day": 48,
+    "videos_per_camera_hour": 60,
+    "gpu_host_cores_per_process": 1,
+    "clips_per_day": {
+      "exit": {"median_day": 2164.125, "max_day": 2826.0},
+      "feeder": {"median_day": 983.25, "max_day": 1742.75}
+    }
+  }
+}

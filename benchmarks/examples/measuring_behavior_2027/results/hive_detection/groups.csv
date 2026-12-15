@@ -1,0 +1,6 @@
+group_id,stage,device,purpose,tag,host,n_workers,reps,t_start,t_end,elapsed_s,rc,gpu_util_mean_pct,gpu_mem_used_peak_mib,gpu_mem_per_process_peak_mib
+memcheck_N6,detect,cuda,probe,memcheck_N6,workstation_B,6,,1796766880.062383478,1796767011.621228554,131.559,1,,,
+memcheck_N5,detect,cuda,probe,memcheck_N5,workstation_B,5,,1796767012.787558202,1796767175.084483493,162.297,0,,,
+gpu_N1,detect,cuda,timed,gpu_N1,workstation_B,1,,1796767200.460112039,1796768271.122366314,1070.662,0,27.7,1502,1424.0
+gpu_N5,detect,cuda,timed,gpu_N5,workstation_B,5,,1796768280.380639519,1796769772.296509507,1491.916,0,93.1,5658,1424.0
+cpu_N5,detect,cpu,timed,cpu_N5,workstation_B,5,,1796770675.998257229,1796773272.855143619,2596.857,0,0.0,70,
