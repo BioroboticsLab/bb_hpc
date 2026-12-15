@@ -214,7 +214,7 @@ def main(untagged=False):
             try:
                 f = shards.pop(0)
             except IndexError:
-                return
+                return failures
             fl_ctr = host_to_container_path(f, binds)
             # If GPU is enabled, pin this worker to its device; else run without --gpus
             per_worker_gpus_arg = None
@@ -225,7 +225,6 @@ def main(untagged=False):
             rc = subprocess.call(cmd)
             print(f"Finished {f.name} -> rc={rc}", flush=True)
             failures += int(rc != 0)
-        return failures
 
     with ThreadPoolExecutor(max_workers=max(1, len(gpus_for_workers))) as ex:
         futs = [ex.submit(worker, gid) for gid in (gpus_for_workers or [None])]
