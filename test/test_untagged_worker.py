@@ -51,16 +51,17 @@ def exercise(root):
         with patch.object(repository_tracker, "RepositoryTracker", wraps=repository_tracker.RepositoryTracker) as tracker:
             job_for_tracking(str(root / "repo"), str(folder), str(root), begin, end, 2, **kwargs)
         tracker_args = tracker.call_args.kwargs
-        threshold = kwargs.get("tracklet_join_threshold", 0.4 if kwargs else 0.5)
+        threshold = kwargs.get("tracklet_join_threshold", 0.4 if kwargs.get("untagged") else 0.5)
         assert tracker_args["track_kwargs"]["max_cost"] == pytest.approx(1 - threshold)
         assert tracker_args["tracklet_kwargs"]["max_cost"] == pytest.approx(0.4)
         import numpy as np
         transform = tracker_args["homography_fn"](2, begin)
-        np.testing.assert_allclose(transform, np.diag([432 / 4833, 432 / 4833, 1]))
+        scale = kwargs.get("mm_per_pixel", 432 / 4833)
+        np.testing.assert_allclose(transform, np.diag([scale, scale, 1]))
         assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == 30
         assert tracker_args["track_kwargs"]["max_distance_per_second"] == 20
         output, = folder.glob("*.dill")
-        assert is_dill_file_valid_deep(str(output), allow_empty_batch=bool(kwargs))
+        assert is_dill_file_valid_deep(str(output), allow_empty_batch=bool(kwargs.get("untagged")))
         batches = []
         with output.open("rb") as stream:
             while stream.tell() < output.stat().st_size:
@@ -71,7 +72,8 @@ def exercise(root):
     tagged = run("tagged", start, end)
     assert {row[7] for batch in tagged for row in batch} == {1}
     assert {(r[3], r[4], len(r)) for batch in tagged for r in batch} == {(100, 200, 11)}
-    untagged = run("untagged", start, end, untagged=True, tracklet_join_threshold=0.45)
+    run("tagged-custom", start, end, mm_per_pixel=0.12)
+    untagged = run("untagged", start, end, untagged=True, tracklet_join_threshold=0.45, mm_per_pixel=0.12)
     rows = [row for batch in untagged for row in batch]
     assert {(r[3], r[4]) for r in rows} == {(10, 100), (510, 100), (1010, 100)}
     assert len(rows) == 15

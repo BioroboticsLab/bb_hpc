@@ -608,7 +608,7 @@ def job_for_tracking_chunk(job_args_list):
     on bb_hpc being importable in the worker).
     """
     def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
-                   untagged=False, tracklet_join_threshold=None):
+                   untagged=False, tracklet_join_threshold=None, mm_per_pixel=None):
         import bb_tracking.models, bb_tracking.features
         import bb_tracking.repository_tracker
         import os
@@ -799,7 +799,12 @@ def job_for_tracking_chunk(job_args_list):
             raise RuntimeError("Could not load tracking models")
 
         # Both trained models use hive distances in millimetres.
-        mm_per_pixel = 432 / 4833
+        # Slurm embeds this function. Older job payloads omit the calibration.
+        if mm_per_pixel is None:
+            mm_per_pixel = 432 / 4833
+        if not np.isfinite(mm_per_pixel) or mm_per_pixel <= 0:
+            raise ValueError("mm_per_pixel must be finite and positive")
+        print(f"[tracking] cam={cam_id} mm_per_pixel={mm_per_pixel}", flush=True)
         transform = np.diag([mm_per_pixel, mm_per_pixel, 1.0])
 
         def homography_fn(cam_id, dt):
@@ -997,7 +1002,7 @@ def job_for_tracking_chunk(job_args_list):
 
 
 def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
-                     untagged=False, tracklet_join_threshold=None):
+                     untagged=False, tracklet_join_threshold=None, mm_per_pixel=None):
     """Track a single one-hour window. Thin wrapper around job_for_tracking_chunk so
     existing direct callers (k8s run_tracking, bench harness) keep working unchanged.
     """
@@ -1005,6 +1010,7 @@ def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
         repo_path=repo_path, save_path=save_path, temp_path=temp_path,
         from_dt=from_dt, to_dt=to_dt, cam_id=cam_id,
         untagged=untagged, tracklet_join_threshold=tracklet_join_threshold,
+        mm_per_pixel=mm_per_pixel,
     )])
 #################################################################
 ##### RPI - DETECT

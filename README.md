@@ -448,9 +448,11 @@ progress with `--stages tracking_untagged` and select a custom run with
 `scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
 `--job tracking_untagged` and passes threshold overrides through `--extra-args`.
 
-Tagged and untagged tracking use a pixel-to-millimetre homography
-(432 mm per 4833 pixels). The speed gates are 30 mm/s when linking
+Set `track_settings["mm_per_pixel"]` to the experiment calibration for both
+tagged and untagged tracking. The default is `432 / 4833` mm/pixel. Each
+worker logs the scale used for its window. The speed gates are 30 mm/s when linking
 detections and 20 mm/s when joining tracklets.
 The classifier sees physical coordinates and the saved rows retain original
-pixel positions. Use a separate result root to compare with pixel-feature
-outputs from the same population and joining threshold.
+pixel positions. Use a separate result root when comparing calibrations.
+Output directories and completion catalogs identify the population and joining
+threshold, so a calibration change alone does not reschedule completed windows.

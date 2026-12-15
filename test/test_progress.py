@@ -833,3 +833,23 @@ def test_untagged_threshold_isolates_jobs_catalogs_and_resubmit_commands(tmp_pat
         assert all(j["untagged"] and j["tracklet_join_threshold"] == threshold for j in jobs)
         assert all(j["save_path"].endswith(str(profile.directory)) for j in jobs)
         assert f"tracking_untagged_submit --tracklet-join-threshold {threshold}" in report.commands()["tracking_untagged"]
+
+
+@pytest.mark.parametrize("untagged", [False, True])
+def test_experiment_calibration_in_tracking_jobs(tmp_path, untagged):
+    from types import SimpleNamespace
+    from bb_hpc.src.tracking_profile import tracking_settings
+
+    resultdir = _seed_window_catalogs(tmp_path)
+    settings = SimpleNamespace(track_settings={"mm_per_pixel": 0.12})
+    profile, _ = tracking_settings(settings, untagged)
+    jobs = [job for chunk in G.generate_jobs_tracking(
+        resultdir, "/repo", "/tmp", ["20260701"], profile=profile)
+        for job in chunk["job_args_list"]]
+    assert jobs and all(job["mm_per_pixel"] == 0.12 for job in jobs)
+    settings.track_settings.clear()
+    assert tracking_settings(settings, untagged)[0].mm_per_pixel == 432 / 4833
+    for invalid in (0, -0.1, float("nan"), float("inf")):
+        settings.track_settings["mm_per_pixel"] = invalid
+        with pytest.raises(ValueError, match="mm_per_pixel"):
+            tracking_settings(settings, untagged)

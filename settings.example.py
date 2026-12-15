@@ -88,7 +88,7 @@ metrics_settings = {
 track_untagged_settings = {"tracklet_join_threshold": 0.4}
 
 track_settings = {
-    "mm_per_pixel": 432 / 4833,  # Physical scale for tagged tracking
+    "mm_per_pixel": 432 / 4833,  # Experiment calibration for both tracking populations
     "temp_path": '/path/to/your/tracking-tmpfiles/',
     "maxjobs": 100,
     "gpu": False,
