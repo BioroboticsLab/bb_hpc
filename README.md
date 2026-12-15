@@ -447,3 +447,8 @@ progress with `--stages tracking_untagged` and select a custom run with
 `--tracklet-join-threshold`. The same option selects the threshold for
 `scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
 `--job tracking_untagged` and passes threshold overrides through `--extra-args`.
+
+Untagged tracking uses speed gates of 30 mm/s within tracklets and 20 mm/s
+between tracklets, converted using 4833 pixels per 432 mm. Untagged outputs
+from before this correction used tenfold larger gates. Use a fresh results
+root when comparing them so cached completed windows are kept separate.

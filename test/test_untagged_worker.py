@@ -54,6 +54,10 @@ def exercise(root):
         threshold = kwargs.get("tracklet_join_threshold", 0.4 if kwargs else 0.5)
         assert tracker_args["track_kwargs"]["max_cost"] == pytest.approx(1 - threshold)
         assert tracker_args["tracklet_kwargs"]["max_cost"] == pytest.approx(0.4)
+        # 4833 pixels span 432 millimetres. Tagged tracking keeps its legacy scale.
+        width = 432 if kwargs.get("untagged") else 43.2
+        assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == pytest.approx(30 * 4833 / width)
+        assert tracker_args["track_kwargs"]["max_distance_per_second"] == pytest.approx(20 * 4833 / width)
         output, = folder.glob("*.dill")
         assert is_dill_file_valid_deep(str(output), allow_empty_batch=bool(kwargs))
         batches = []

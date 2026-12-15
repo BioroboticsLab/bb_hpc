@@ -785,7 +785,7 @@ def job_for_tracking_chunk(job_args_list):
         output_filename_tmp = os.path.join(temp_path,get_video_fname(cam_id, from_dt, to_dt)+'.dill.tmp')
         output_filename = os.path.join(save_path,get_video_fname(cam_id, from_dt, to_dt)+'.dill')
 
-        # Detection-to-tracklet association is identical for both populations.
+        # Both populations use the same detection classification threshold.
         detection_classification_threshold = 0.6
 
         model_dir = os.getenv('CONDA_PREFIX') + '/pipeline_models'
@@ -797,10 +797,12 @@ def job_for_tracking_chunk(job_args_list):
         if untagged and (detection_model is None or tracklet_model is None):
             raise RuntimeError("Could not load tracking models")
 
-        px_per_cm_approx = 4833/43.2  # convert previously used thresholds to pixels, because now not applying the homography in the first step
+        px_per_cm = 4833 / 43.2
+        # The untagged limits are in mm/s. Preserve the historical tagged gates.
+        distance_scale = px_per_cm / 10 if untagged else px_per_cm
 
         detection_kwargs = dict(
-            max_distance_per_second = 30.0,
+            max_distance_per_second = 30.0 * distance_scale,
             n_features=18,
             detection_feature_fn=bb_tracking.features.get_detection_features,
             detection_cost_fn=lambda features: 1 - detection_model.predict_proba(features)[:, 1],
@@ -808,7 +810,7 @@ def job_for_tracking_chunk(job_args_list):
             )
 
         tracklet_kwargs = dict(
-            max_distance_per_second = 20.0,
+            max_distance_per_second = 20.0 * distance_scale,
             n_features=14,
             max_seconds_gap=4.0,
             tracklet_feature_fn=bb_tracking.features.get_track_features,
