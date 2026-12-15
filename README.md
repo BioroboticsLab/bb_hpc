@@ -373,6 +373,17 @@ something looks wrong.
 
 ---
 
+## 4b. Processing benchmarks
+
+`python -m bb_hpc.benchmarks` times the processing stages on local copies of your own
+recordings, on CPU or GPU, by calling the same worker functions as the jobs above, and
+estimates the cores or GPU processes needed to keep pace with recording. See
+[benchmarks/README.md](benchmarks/README.md). The settings, input manifest and results of
+the Measuring Behavior 2027 paper are in
+[benchmarks/examples/measuring_behavior_2027](benchmarks/examples/measuring_behavior_2027/README.md).
+
+---
+
 ## 5. Additional Notes
 
 **Job directories:** Each submission creates a structured job directory with logs, outputs, and job definitions.
