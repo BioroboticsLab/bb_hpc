@@ -799,7 +799,14 @@ def job_for_tracking_chunk(job_args_list):
 
         px_per_cm = 4833 / 43.2
         # The untagged limits are in mm/s. Preserve the historical tagged gates.
-        distance_scale = px_per_cm / 10 if untagged else px_per_cm
+        distance_scale = 1.0 if untagged else px_per_cm
+        homography_fn = None
+        if untagged:
+            import numpy as np
+            mm_per_px = 10 / px_per_cm
+            H = np.diag([mm_per_px, mm_per_px, 1.0])
+            def homography_fn(cam_id, dt):
+                return H
 
         detection_kwargs = dict(
             max_distance_per_second = 30.0 * distance_scale,
@@ -825,6 +832,7 @@ def job_for_tracking_chunk(job_args_list):
         tracker = bb_tracking.repository_tracker.RepositoryTracker(
             repo_path, dt_begin=from_dt, dt_end=to_dt, cam_ids=(cam_id,),
             tracklet_kwargs=detection_kwargs, track_kwargs=tracklet_kwargs,
+            homography_fn=homography_fn,
             repo_kwargs=repo_kwargs, progress_bar=None, use_threading=False,
         )
 
