@@ -853,3 +853,35 @@ def test_experiment_calibration_in_tracking_jobs(tmp_path, untagged):
         settings.track_settings["mm_per_pixel"] = invalid
         with pytest.raises(ValueError, match="mm_per_pixel"):
             tracking_settings(settings, untagged)
+
+
+def test_custom_untagged_options_select_separate_windows(tmp_path):
+    import argparse
+    import shlex
+    from types import SimpleNamespace
+    from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
+
+    settings = SimpleNamespace(track_settings={}, track_untagged_settings={"tracklet_speed_limit_mm_s": 45})
+    parser = argparse.ArgumentParser()
+    add_tracking_options(parser)
+    args = parser.parse_args(["--max-seconds-gap", "2"])
+    profile, _ = tracking_settings(settings, True, **tracking_options_from_args(args))
+    assert profile.directory.name == "join_0.4_speed_45.0_gap_2.0"
+    assert G.TrackingProfile.from_directory_name(profile.directory.name) == profile
+    assert G.TrackingProfile.from_directory_name("join_0.4") == G.TrackingProfile(True, 0.4)
+    resultdir = _seed_window_catalogs(tmp_path)
+    outinfo([(0, dt(1, 10), dt(1, 11), dt(1, 13))]).to_parquet(
+        os.path.join(resultdir, "bbb_fileinfo", profile.catalog + ".parquet"))
+    jobs = [job for chunk in G.generate_jobs_tracking(resultdir, "/repo", "/tmp", ["20260701"], profile=profile)
+            for job in chunk["job_args_list"]]
+    assert len(jobs) == 3
+    assert all(all(job[k] == v for k, v in profile.worker_options.items()) for job in jobs)
+    report = P.build_report(resultdir=resultdir, dates=["20260701"], stages=["tracking_untagged"],
+                            **profile.worker_options)
+    assert len(report.stages["tracking_untagged"].pending_units()) == 3
+    command = shlex.split(report.commands()["tracking_untagged"])
+    parsed = parser.parse_args(command[3:command.index("--dates")])
+    assert tracking_options_from_args(parsed) == profile.worker_options
+    for name in ("max_seconds_gap", "tracklet_speed_limit_mm_s"):
+        with pytest.raises(ValueError, match=name):
+            tracking_settings(settings, True, **{name: float("nan")})

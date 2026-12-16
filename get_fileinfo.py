@@ -150,11 +150,10 @@ def build_outinfo_parquets(resultdir: str, cache_dir: str) -> tuple[str, str]:
     for path in (Path(resultdir) / "data_tracked_untagged").glob("join_*"):
         if path.is_dir():
             try:
-                profile = TrackingProfile(True, float(path.name[5:]))
+                profile = TrackingProfile.from_directory_name(path.name)
             except ValueError:
                 continue
-            if path.name == profile.directory.name:
-                profiles.add(profile)
+            profiles.add(profile)
     for profile in profiles:
         build_outinfo(Path(resultdir) / profile.directory, cache_dir, "dill", profile.catalog)
     return detect_cache, track_cache

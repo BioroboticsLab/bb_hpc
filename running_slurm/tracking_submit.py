@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 from bb_hpc import settings
-from bb_hpc.src.tracking_profile import tracking_settings
+from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
 from slurmhelper import SLURMJob
 
 from bb_hpc.src.generate import generate_jobs_tracking
@@ -24,13 +24,13 @@ def parse_args(untagged=False):
     p.add_argument("--dry-run", action="store_true",
                    help="Create input files and sbatch script only.")
     if untagged:
-        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
+        add_tracking_options(p)
     return p.parse_args()
 
 
 def main(untagged=False):
     args = parse_args(untagged)
-    profile, s_trk = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
+    profile, s_trk = tracking_settings(settings, untagged, **tracking_options_from_args(args))
 
     base_slurm = settings.slurm
     # Merge with "specific overrides general"

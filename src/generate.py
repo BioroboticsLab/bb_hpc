@@ -537,7 +537,7 @@ def generate_jobs_tracking(
     units = window_candidates(df_bbb, build_out_index(df_out), datestring, interval_hours)
     population_args = {}
     if profile.untagged:
-        population_args = {"untagged": True, "tracklet_join_threshold": profile.threshold}
+        population_args = {"untagged": True, **profile.worker_options}
     candidates = [
         {
             "repo_path": PIPELINE_ROOT,

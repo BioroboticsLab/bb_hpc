@@ -285,7 +285,9 @@ class ProgressReport:
         for name, sp in self.stages.items():
             if not sp.available:
                 continue
-            cmd = build_command(name, sp, backend, self.config.get("tracklet_join_threshold", 0.4))
+            cmd = build_command(name, sp, backend, self.config.get("tracklet_join_threshold", 0.4),
+                                self.config.get("tracklet_speed_limit_mm_s", 30.0),
+                                self.config.get("max_seconds_gap", 4.0))
             if cmd:
                 cmds[name] = cmd
         return cmds
@@ -652,7 +654,8 @@ _SUBMIT_MODULE = {
 }
 
 
-def build_command(stage: str, sp: StageProgress, backend: str = "k8s", tracklet_join_threshold=0.4) -> str | None:
+def build_command(stage: str, sp: StageProgress, backend: str = "k8s", tracklet_join_threshold=0.4,
+                  tracklet_speed_limit_mm_s=30.0, max_seconds_gap=4.0) -> str | None:
     """The exact command that will redo this stage's pending units. None when nothing pends."""
     if backend not in BACKENDS:
         raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
@@ -663,7 +666,9 @@ def build_command(stage: str, sp: StageProgress, backend: str = "k8s", tracklet_
     mod = f"bb_hpc.running_{backend}.{_SUBMIT_MODULE[stage]}"
     flags = ""
     if stage == "tracking_untagged":
-        flags = f" --tracklet-join-threshold {tracklet_join_threshold}"
+        profile = TrackingProfile(True, tracklet_join_threshold, tracklet_speed_limit_mm_s=tracklet_speed_limit_mm_s,
+                                  max_seconds_gap=max_seconds_gap)
+        flags = " " + profile.cli_flags
     if stage == "detect":
         # Plain --use-fileinfo skips a 0-byte stub by name, so it would never redo
         # one. --check-read-bbb forces a real validity check.
@@ -703,6 +708,8 @@ def build_report(
     rpi_clahe: bool = True,
     interval_hours: int = 1,
     tracklet_join_threshold: float = 0.4,
+    tracklet_speed_limit_mm_s: float = 30.0,
+    max_seconds_gap: float = 4.0,
 ) -> ProgressReport:
     """Compute one atomic snapshot across `stages` for `dates`."""
     stages = tuple(stages)
@@ -719,7 +726,8 @@ def build_report(
     if "tracking" in stages:
         out["tracking"] = tracking_progress(resultdir, dates, interval_hours)
     if "tracking_untagged" in stages:
-        profile = TrackingProfile(True, tracklet_join_threshold)
+        profile = TrackingProfile(True, tracklet_join_threshold, tracklet_speed_limit_mm_s=tracklet_speed_limit_mm_s,
+                                  max_seconds_gap=max_seconds_gap)
         out["tracking_untagged"] = _window_stage(
             "tracking_untagged", resultdir, dates, profile.catalog + ".parquet", interval_hours,
             os.path.join(resultdir, profile.directory),
@@ -735,6 +743,7 @@ def build_report(
         "resultdir": resultdir, "pipeline_root": pipeline_root, "videodir": videodir,
         "pi_videodir": pi_videodir, "frames_dir": frames_dir, "backgrounds_dir": backgrounds_dir,
         "interval_hours": interval_hours, "tracklet_join_threshold": tracklet_join_threshold,
+        "tracklet_speed_limit_mm_s": tracklet_speed_limit_mm_s, "max_seconds_gap": max_seconds_gap,
     }
     return ProgressReport(
         generated_at=datetime.now(timezone.utc), config=config,

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import subprocess
 
 from bb_hpc import settings
-from bb_hpc.src.tracking_profile import tracking_settings
+from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
 from bb_hpc.src.generate import generate_jobs_tracking
 from bb_hpc.src.repo_guard import assert_clean_repo_root
 
@@ -23,7 +23,7 @@ def parse_args(untagged=False):
                    default=int(settings.docker.get("containers_per_gpu", 1)),
                    help="How many containers to run per GPU (default 1).")
     if untagged:
-        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
+        add_tracking_options(p)
     return p.parse_args()
 
 def list_gpu_ids(request: str):
@@ -128,7 +128,7 @@ python -u {shlex.quote(runner_path)} {shlex.quote(filelist_container)}
 
 def main(untagged=False):
     args = parse_args(untagged)
-    profile, s_track = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
+    profile, s_track = tracking_settings(settings, untagged, **tracking_options_from_args(args))
 
     # Generator knobs (from settings)
     chunk_size     = int(s_track.get("chunk_size", 1))

@@ -153,14 +153,14 @@ def main():
     module    = JOB_MODULES[args.job]
     state_dir = resolve_state_dir(args.job, args.state_dir)
     if args.job == "tracking_untagged":
-        from bb_hpc.src.tracking_profile import tracking_settings
+        from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
         parser = argparse.ArgumentParser(add_help=False)
-        parser.add_argument("--tracklet-join-threshold", type=float)
+        add_tracking_options(parser)
         opts, _ = parser.parse_known_args(shlex.split(args.extra_args))
-        profile, _ = tracking_settings(load_settings_paths(), True, opts.tracklet_join_threshold)
+        profile, _ = tracking_settings(load_settings_paths(), True, **tracking_options_from_args(opts))
         state_dir = state_dir / profile.directory.name
         # Freeze the resolved setting for the duration of a multi-day submission.
-        args.extra_args += " --tracklet-join-threshold " + profile.key
+        args.extra_args += " " + profile.cli_flags
     done_path = state_dir / "submitted_days.json"
     log_path  = state_dir / "drip_submit.log"
 

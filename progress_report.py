@@ -39,7 +39,7 @@ except Exception as e:  # pragma: no cover
 
 try:
     from bb_hpc import settings
-    from bb_hpc.src.tracking_profile import tracking_settings
+    from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
     from bb_hpc.src.progress import (
         BACKENDS,
         STAGES,
@@ -74,7 +74,7 @@ def parse_args():
                    help="Rebuild catalogs before reporting. 'videos' is incremental and cheap.")
     p.add_argument("--paths", choices=["auto", "local", "hpc"], default="auto",
                    help="Which settings path set to use (auto prefers *_local when it exists).")
-    p.add_argument("--tracklet-join-threshold", type=float, help="Joining threshold for tracking_untagged.")
+    add_tracking_options(p)
     p.add_argument("--interval-hours", type=int, default=1,
                    help="Window size for save_detect/tracking units (must match the submitters).")
     p.add_argument("--rpi-clahe", action=argparse.BooleanOptionalAction, default=None,
@@ -163,7 +163,7 @@ def main():
         background_settings=getattr(settings, "background_settings", {}),
         rpi_clahe=rpi_clahe,
         interval_hours=args.interval_hours,
-        tracklet_join_threshold=tracking_settings(settings, True, args.tracklet_join_threshold)[0].threshold,
+        **tracking_settings(settings, True, **tracking_options_from_args(args))[0].worker_options,
     )
 
     print(rep.render(markdown=args.markdown, max_days=args.max_days))

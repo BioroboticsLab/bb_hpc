@@ -433,24 +433,33 @@ python -m bb_hpc.running_slurm.tracking_untagged_submit --dates 20260902 --track
 
 Use the same module name under `running_k8s` or `running_docker`. The untagged
 stage inherits scheduling settings from `track_settings`. Set overrides in
-`track_untagged_settings`, including `tracklet_join_threshold` (default 0.4).
-The CLI takes precedence. The first-stage detection threshold is 0.6.
+`track_untagged_settings`, with these in-hive defaults:
+
+| Setting | Default | CLI override |
+| --- | ---: | --- |
+| `tracklet_join_threshold` | 0.4 | `--tracklet-join-threshold` |
+| `tracklet_speed_limit_mm_s` | 30 mm/s | `--tracklet-speed-limit-mm-s` |
+| `max_seconds_gap` | 4 s | `--max-seconds-gap` |
+
+The speed limit applies when linking detections. Joining tracklets uses two-thirds
+of that speed and requires gaps shorter than the configured duration. CLI options take precedence. The first-stage detection threshold is 0.6.
 
 Outputs use the configured tracking window (one hour by default) and are stored in `data_tracked_untagged/join_0.4/` (or the
-selected threshold). Each row keeps the original detection class and track ID.
+selected threshold). A custom speed or gap adds both to the directory name,
+e.g. `join_0.4_speed_45.0_gap_2.0/`. Each row keeps the original detection class and track ID.
 Decoded bee ID and confidence are empty. A completed window containing frames
 but no eligible detections contains one serialized empty list. A window with no
 frames fails. Tagged jobs continue to write to `data_tracked/`.
 
 Refresh output catalogs with `python -m bb_hpc.get_fileinfo`. Report untagged
 progress with `--stages tracking_untagged` and select a custom run with
-`--tracklet-join-threshold`. The same option selects the threshold for
+the three CLI overrides above. The same options select the run for
 `scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
-`--job tracking_untagged` and passes threshold overrides through `--extra-args`.
+`--job tracking_untagged` and passes tracking overrides through `--extra-args`.
 
 Set `track_settings["mm_per_pixel"]` to the experiment calibration for both
 tagged and untagged tracking. The default is `432 / 4833` mm/pixel. Each
-worker logs the scale used for its window. The speed gates are 30 mm/s when linking
+worker logs the scale used for its window. The default speed gates are 30 mm/s when linking
 detections and 20 mm/s when joining tracklets.
 The classifier sees physical coordinates and the saved rows retain original
 pixel positions. Use a separate result root when comparing calibrations.

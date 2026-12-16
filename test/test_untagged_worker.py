@@ -58,8 +58,10 @@ def exercise(root):
         transform = tracker_args["homography_fn"](2, begin)
         scale = kwargs.get("mm_per_pixel", 432 / 4833)
         np.testing.assert_allclose(transform, np.diag([scale, scale, 1]))
-        assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == 30
-        assert tracker_args["track_kwargs"]["max_distance_per_second"] == 20
+        speed = kwargs.get("tracklet_speed_limit_mm_s", 30)
+        assert tracker_args["tracklet_kwargs"]["max_distance_per_second"] == speed
+        assert tracker_args["track_kwargs"]["max_distance_per_second"] == pytest.approx(2 * speed / 3)
+        assert tracker_args["track_kwargs"]["max_seconds_gap"] == kwargs.get("max_seconds_gap", 4)
         output, = folder.glob("*.dill")
         assert is_dill_file_valid_deep(str(output), allow_empty_batch=bool(kwargs.get("untagged")))
         batches = []
@@ -73,7 +75,8 @@ def exercise(root):
     assert {row[7] for batch in tagged for row in batch} == {1}
     assert {(r[3], r[4], len(r)) for batch in tagged for r in batch} == {(100, 200, 11)}
     run("tagged-custom", start, end, mm_per_pixel=0.12)
-    untagged = run("untagged", start, end, untagged=True, tracklet_join_threshold=0.45, mm_per_pixel=0.12)
+    untagged = run("untagged", start, end, untagged=True, tracklet_join_threshold=0.45, mm_per_pixel=0.12,
+                   tracklet_speed_limit_mm_s=45, max_seconds_gap=2)
     rows = [row for batch in untagged for row in batch]
     assert {(r[3], r[4]) for r in rows} == {(10, 100), (510, 100), (1010, 100)}
     assert len(rows) == 15

@@ -608,7 +608,8 @@ def job_for_tracking_chunk(job_args_list):
     on bb_hpc being importable in the worker).
     """
     def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
-                   untagged=False, tracklet_join_threshold=None, mm_per_pixel=None):
+                   untagged=False, tracklet_join_threshold=None, mm_per_pixel=None,
+                   tracklet_speed_limit_mm_s=30.0, max_seconds_gap=4.0):
         import bb_tracking.models, bb_tracking.features
         import bb_tracking.repository_tracker
         import os
@@ -800,6 +801,10 @@ def job_for_tracking_chunk(job_args_list):
 
         # Both trained models use hive distances in millimetres.
         # Slurm embeds this function. Older job payloads omit the calibration.
+        if not all(np.isfinite(v) and v > 0 for v in (tracklet_speed_limit_mm_s, max_seconds_gap)):
+            raise ValueError("Tracking speed and gap must be finite and positive")
+        if not untagged and (tracklet_speed_limit_mm_s != 30 or max_seconds_gap != 4):
+            raise ValueError("Custom speed and gap require untagged tracking")
         if mm_per_pixel is None:
             mm_per_pixel = 432 / 4833
         if not np.isfinite(mm_per_pixel) or mm_per_pixel <= 0:
@@ -811,7 +816,7 @@ def job_for_tracking_chunk(job_args_list):
             return transform
 
         detection_kwargs = dict(
-            max_distance_per_second = 30.0,
+            max_distance_per_second = tracklet_speed_limit_mm_s,
             n_features=18,
             detection_feature_fn=bb_tracking.features.get_detection_features,
             detection_cost_fn=lambda features: 1 - detection_model.predict_proba(features)[:, 1],
@@ -819,9 +824,9 @@ def job_for_tracking_chunk(job_args_list):
             )
 
         tracklet_kwargs = dict(
-            max_distance_per_second = 20.0,
+            max_distance_per_second = tracklet_speed_limit_mm_s * (2 / 3),
             n_features=14,
-            max_seconds_gap=4.0,
+            max_seconds_gap=max_seconds_gap,
             tracklet_feature_fn=bb_tracking.features.get_track_features,
             tracklet_cost_fn=lambda features: 1 - tracklet_model.predict_proba(features)[:, 1],
             max_cost=1.0 - tracklet_join_threshold
@@ -932,7 +937,8 @@ def job_for_tracking_chunk(job_args_list):
                                        f"detections={detections_read}, tracks={tracks_written}") from iterator_error
                 os.replace(output_filename_tmp, output_filename)
                 print(f"untagged tracking done: frames={frames_read} tracks={tracks_written} "
-                      f"join={tracklet_join_threshold} -> {output_filename}", flush=True)
+                      f"join={tracklet_join_threshold} speed_mm_s={tracklet_speed_limit_mm_s} "
+                      f"gap_s={max_seconds_gap} -> {output_filename}", flush=True)
                 return
         finally:
             # Restore the patched globals so they do not leak to other jobs in this
@@ -1002,7 +1008,8 @@ def job_for_tracking_chunk(job_args_list):
 
 
 def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
-                     untagged=False, tracklet_join_threshold=None, mm_per_pixel=None):
+                     untagged=False, tracklet_join_threshold=None, mm_per_pixel=None,
+                     tracklet_speed_limit_mm_s=30.0, max_seconds_gap=4.0):
     """Track a single one-hour window. Thin wrapper around job_for_tracking_chunk so
     existing direct callers (k8s run_tracking, bench harness) keep working unchanged.
     """
@@ -1010,7 +1017,8 @@ def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id,
         repo_path=repo_path, save_path=save_path, temp_path=temp_path,
         from_dt=from_dt, to_dt=to_dt, cam_id=cam_id,
         untagged=untagged, tracklet_join_threshold=tracklet_join_threshold,
-        mm_per_pixel=mm_per_pixel,
+        mm_per_pixel=mm_per_pixel, tracklet_speed_limit_mm_s=tracklet_speed_limit_mm_s,
+        max_seconds_gap=max_seconds_gap,
     )])
 #################################################################
 ##### RPI - DETECT

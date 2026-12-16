@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 from bb_hpc import settings
-from bb_hpc.src.tracking_profile import tracking_settings
+from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
 from bb_hpc.src.generate import generate_jobs_tracking
 from bb_hpc.src.repo_guard import assert_clean_repo_root
 from bb_hpc.running_k8s.k8s_utils import resolve_workers, apply_workers_env, job_ttl_spec
@@ -24,7 +24,7 @@ def parse_args(untagged=False):
     p.add_argument("--dry-run", action="store_true",
                    help="Write filelists & Job spec, but do not kubectl apply.")
     if untagged:
-        p.add_argument("--tracklet-join-threshold", type=float, help="Override the untagged tracklet joining probability.")
+        add_tracking_options(p)
     return p.parse_args()
 
 def _map_path_local_to_hpc(p: str, pairs: list[tuple[Path, Path]]) -> str:
@@ -164,7 +164,7 @@ exit $rc
 
 def main(untagged=False):
     args = parse_args(untagged)
-    profile, s = tracking_settings(settings, untagged, getattr(args, "tracklet_join_threshold", None))
+    profile, s = tracking_settings(settings, untagged, **tracking_options_from_args(args))
 
     # ---------- derive paths ----------
     # Use LOCAL roots to enumerate and map to HPC paths for the Pod.
