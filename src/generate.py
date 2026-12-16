@@ -492,6 +492,7 @@ def generate_jobs_tracking(
     chunk_size: int = 50,
     maxjobs=None,               # None = unlimited; else cap to chunk_size * maxjobs
     interval_hours: int = 1,    # tracking window size (hours)
+    mm_per_pixel=None,
     profile: TrackingProfile = TrackingProfile(),
 ):
     """
@@ -543,9 +544,8 @@ def generate_jobs_tracking(
             "repo_path": PIPELINE_ROOT,
             "save_path": save_dir,
             **population_args,
-            "mm_per_pixel": profile.mm_per_pixel,
+            "mm_per_pixel": profile.mm_per_pixel if mm_per_pixel is None else mm_per_pixel,
             "temp_path": TEMP_DIR,
-            "mm_per_pixel": mm_per_pixel,
             "from_dt":   u["from_dt"],
             "to_dt":     u["to_dt"],
             "cam_id":    u["cam_id"],
