@@ -529,7 +529,7 @@ def generate_jobs_tracking(
     if os.path.exists(track_cache_file):
         df_out = pd.read_parquet(track_cache_file)
     else:
-        # First use of a custom threshold can precede its first catalog refresh.
+        # Untagged submission can precede its first catalog refresh.
         from bb_hpc.src.fileinfo import scan_outinfo
         df_out = scan_outinfo(save_dir, "dill")
 

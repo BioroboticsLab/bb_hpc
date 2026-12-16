@@ -25,7 +25,7 @@ import os
 import sys
 import argparse
 from pathlib import Path
-from bb_hpc.src.tracking_profile import TrackingProfile, tracking_settings
+from bb_hpc.src.tracking_profile import TrackingProfile
 from datetime import datetime, timezone
 
 
@@ -145,17 +145,8 @@ def build_outinfo_parquets(resultdir: str, cache_dir: str) -> tuple[str, str]:
         extension="dill",
         outname="save_tracking_outinfo",
     )
-    default, _ = tracking_settings(settings, untagged=True)
-    profiles = {default}
-    for path in (Path(resultdir) / "data_tracked_untagged").glob("join_*"):
-        if path.is_dir():
-            try:
-                profile = TrackingProfile.from_directory_name(path.name)
-            except ValueError:
-                continue
-            profiles.add(profile)
-    for profile in profiles:
-        build_outinfo(Path(resultdir) / profile.directory, cache_dir, "dill", profile.catalog)
+    untagged = TrackingProfile(untagged=True)
+    build_outinfo(Path(resultdir) / untagged.directory, cache_dir, "dill", untagged.catalog)
     return detect_cache, track_cache
 
 

@@ -25,7 +25,7 @@ import sys
 from multiprocessing import Pool
 
 from bb_hpc import settings
-from bb_hpc.src.tracking_profile import add_tracking_options, tracking_options_from_args, tracking_settings
+from bb_hpc.src.tracking_profile import TrackingProfile
 from bb_hpc.src.fileinfo import is_dill_file_valid_deep
 
 
@@ -115,7 +115,6 @@ def parse_args():
     p = argparse.ArgumentParser(description="Scan tracking .dill files and remove invalid ones.")
     p.add_argument("--dates", nargs="+", required=True, help="Dates to scan (YYYYMMDD or YYYY-MM-DD).")
     p.add_argument("--untagged", action="store_true", help="Scan untagged tracking outputs.")
-    add_tracking_options(p)
     p.add_argument("--paths", choices=["auto", "local", "hpc"], default="auto",
                    help="Which settings paths to use (auto prefers *_local if they exist).")
     p.add_argument("--resultdir", default="", help="Override resultdir from settings.")
@@ -139,7 +138,7 @@ def main():
         print("ERROR: resultdir not set or does not exist.", file=sys.stderr)
         sys.exit(2)
 
-    profile, _ = tracking_settings(settings, args.untagged, **tracking_options_from_args(args))
+    profile = TrackingProfile(untagged=args.untagged)
     track_dir = os.path.join(resultdir, profile.directory)
     if not os.path.exists(track_dir):
         print(f"ERROR: tracking directory does not exist: {track_dir}", file=sys.stderr)

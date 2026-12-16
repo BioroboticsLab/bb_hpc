@@ -158,7 +158,6 @@ def main():
         add_tracking_options(parser)
         opts, _ = parser.parse_known_args(shlex.split(args.extra_args))
         profile, _ = tracking_settings(load_settings_paths(), True, **tracking_options_from_args(opts))
-        state_dir = state_dir / profile.directory.name
         # Freeze the resolved setting for the duration of a multi-day submission.
         args.extra_args += " " + profile.cli_flags
     done_path = state_dir / "submitted_days.json"

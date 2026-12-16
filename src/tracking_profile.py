@@ -34,19 +34,6 @@ class TrackingProfile:
             key += f"_speed_{float(self.tracklet_speed_limit_mm_s)}_gap_{float(self.max_seconds_gap)}"
         return key
 
-    @classmethod
-    def from_directory_name(cls, name):
-        threshold, sep, limits = name.removeprefix("join_").partition("_speed_")
-        if sep:
-            speed, gap = limits.split("_gap_")
-            profile = cls(True, float(threshold), tracklet_speed_limit_mm_s=float(speed),
-                          max_seconds_gap=float(gap))
-        else:
-            profile = cls(True, float(threshold))
-        if profile.directory.name != name:
-            raise ValueError(f"Unknown tracking directory: {name}")
-        return profile
-
     @property
     def worker_options(self):
         return dict(tracklet_join_threshold=self.threshold,
@@ -64,13 +51,13 @@ class TrackingProfile:
     @property
     def directory(self):
         if self.untagged:
-            return Path("data_tracked_untagged") / ("join_" + self.key)
+            return Path("data_tracked_untagged")
         return Path("data_tracked")
 
     @property
     def catalog(self):
         if self.untagged:
-            return "save_tracking_untagged_join_" + self.key + "_outinfo"
+            return "save_tracking_untagged_outinfo"
         return "save_tracking_outinfo"
 
 

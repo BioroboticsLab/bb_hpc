@@ -815,7 +815,7 @@ if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
 
 
-def test_untagged_threshold_isolates_jobs_catalogs_and_resubmit_commands(tmp_path):
+def test_untagged_thresholds_share_completed_windows_and_preserve_resubmit_options(tmp_path):
     resultdir = _seed_window_catalogs(tmp_path)
     for threshold in (0.4, 0.5):
         profile = G.TrackingProfile(True, threshold)
@@ -828,7 +828,7 @@ def test_untagged_threshold_isolates_jobs_catalogs_and_resubmit_commands(tmp_pat
         jobs = [job for chunk in G.generate_jobs_tracking(
             resultdir, "/repo", "/tmp", ["20260701"], profile=profile)
                 for job in chunk["job_args_list"]]
-        assert len(jobs) == (3 if threshold == 0.4 else 4)
+        assert len(jobs) == 3
         assert {(j["cam_id"], j["from_dt"]) for j in jobs} == set(zip(pending.cam_id, pending.from_dt))
         assert all(j["untagged"] and j["tracklet_join_threshold"] == threshold for j in jobs)
         assert all(j["save_path"].endswith(str(profile.directory)) for j in jobs)
@@ -855,7 +855,7 @@ def test_experiment_calibration_in_tracking_jobs(tmp_path, untagged):
             tracking_settings(settings, untagged)
 
 
-def test_custom_untagged_options_select_separate_windows(tmp_path):
+def test_custom_untagged_options_use_shared_output_and_catalog(tmp_path):
     import argparse
     import shlex
     from types import SimpleNamespace
@@ -866,9 +866,8 @@ def test_custom_untagged_options_select_separate_windows(tmp_path):
     add_tracking_options(parser)
     args = parser.parse_args(["--max-seconds-gap", "2"])
     profile, _ = tracking_settings(settings, True, **tracking_options_from_args(args))
-    assert profile.directory.name == "join_0.4_speed_45.0_gap_2.0"
-    assert G.TrackingProfile.from_directory_name(profile.directory.name) == profile
-    assert G.TrackingProfile.from_directory_name("join_0.4") == G.TrackingProfile(True, 0.4)
+    assert str(profile.directory) == "data_tracked_untagged"
+    assert profile.catalog == "save_tracking_untagged_outinfo"
     resultdir = _seed_window_catalogs(tmp_path)
     outinfo([(0, dt(1, 10), dt(1, 11), dt(1, 13))]).to_parquet(
         os.path.join(resultdir, "bbb_fileinfo", profile.catalog + ".parquet"))

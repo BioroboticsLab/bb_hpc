@@ -444,17 +444,17 @@ stage inherits scheduling settings from `track_settings`. Set overrides in
 The speed limit applies when linking detections. Joining tracklets uses two-thirds
 of that speed and requires gaps shorter than the configured duration. CLI options take precedence. The first-stage detection threshold is 0.6.
 
-Outputs use the configured tracking window (one hour by default) and are stored in `data_tracked_untagged/join_0.4/` (or the
-selected threshold). A custom speed or gap adds both to the directory name,
-e.g. `join_0.4_speed_45.0_gap_2.0/`. Each row keeps the original detection class and track ID.
+Untagged tracking writes one camera-window `.dill` directly to
+`data_tracked_untagged/` for all parameter settings, using the same filenames as
+tagged tracking. The default window is one hour. Each row keeps the original detection class and track ID.
 Decoded bee ID and confidence are empty. A completed window containing frames
 but no eligible detections contains one serialized empty list. A window with no
 frames fails. Tagged jobs continue to write to `data_tracked/`.
 
 Refresh output catalogs with `python -m bb_hpc.get_fileinfo`. Report untagged
-progress with `--stages tracking_untagged` and select a custom run with
-the three CLI overrides above. The same options select the run for
-`scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
+progress with `--stages tracking_untagged`. The three CLI overrides above set the
+parameters in the suggested resubmit command. To scan the untagged output
+directory, use `scan_and_remove_invalid_dill_files --untagged`. SLURM drip submission accepts
 `--job tracking_untagged` and passes tracking overrides through `--extra-args`.
 
 Set `track_settings["mm_per_pixel"]` to the experiment calibration for both
@@ -462,6 +462,6 @@ tagged and untagged tracking. The default is `432 / 4833` mm/pixel. Each
 worker logs the scale used for its window. The default speed gates are 30 mm/s when linking
 detections and 20 mm/s when joining tracklets.
 The classifier sees physical coordinates and the saved rows retain original
-pixel positions. Use a separate result root when comparing calibrations.
-Output directories and completion catalogs identify the population and joining
-threshold, so a calibration change alone does not reschedule completed windows.
+pixel positions. Each population shares one completion catalog across settings. Changing a
+parameter does not reschedule completed windows. Use a separate result root
+when comparing runs on the same footage.
