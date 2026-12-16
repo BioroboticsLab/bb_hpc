@@ -225,6 +225,7 @@ def main():
 
     # ---------- build batches ----------
     batches = list(generate_jobs_tracking(
+        mm_per_pixel   = s.get("mm_per_pixel"),
         RESULTDIR      = str(resultdir_local),
         PIPELINE_ROOT  = str(pipeline_local),
         TEMP_DIR       = str(temp_dir),

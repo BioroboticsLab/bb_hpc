@@ -131,6 +131,12 @@ python -m bb_hpc.running_slurm.tracking_submit --dates 20251001
 python -m bb_hpc.running_slurm.detect_rpi_submit --dates 20251001
 ```
 
+Tagged tracking uses `track_settings["mm_per_pixel"]` to convert image coordinates
+to millimetres for the association models. The default is `432 / 4833` mm/pixel.
+The detection and tracklet speed gates are 30 and 20 mm/s respectively.
+Saved tracks retain their original pixel coordinates. To compare calibrations
+on completed windows, use a separate result root.
+
 RPi-Detect parameters (`tag_pixel_diameter`, `fps`, `confidence_filter`) are set in
 `settings.rpi_detect_settings` and apply to every RPi cam, exit and feeder (POLO), on all
 three runners. Every submitter prints the values it uses. They are not part of the output

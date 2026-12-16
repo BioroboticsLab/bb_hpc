@@ -38,6 +38,7 @@ def main():
 
     # Build tracking jobs using the same knobs as your Docker submitter
     batches = list(generate_jobs_tracking(
+        mm_per_pixel   = s_trk.get("mm_per_pixel"),
         RESULTDIR      = str(settings.resultdir_hpc),
         PIPELINE_ROOT  = str(settings.pipeline_root_hpc),
         TEMP_DIR       = str(s_trk.get("temp_path", "/tmp/bb_tracking_tmp")),

@@ -607,12 +607,19 @@ def job_for_tracking_chunk(job_args_list):
     is defined inline as _track_one to keep this fully self-contained (no reliance
     on bb_hpc being importable in the worker).
     """
-    def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id):
+    def _track_one(repo_path, save_path, temp_path, from_dt, to_dt, cam_id, mm_per_pixel=None):
         import bb_tracking.models, bb_tracking.features
         import bb_tracking.repository_tracker
         import os
         import dill
         import shutil
+        import numpy as np
+
+        if mm_per_pixel is None:
+            mm_per_pixel = 432 / 4833
+        if not np.isfinite(mm_per_pixel) or mm_per_pixel <= 0:
+            raise ValueError("mm_per_pixel must be finite and positive")
+        print(f"[tracking] cam={cam_id} mm_per_pixel={mm_per_pixel}", flush=True)
 
         # use the same file-name generating function used by bb_binary
         from bb_binary.parsing import get_video_fname
@@ -760,7 +767,6 @@ def job_for_tracking_chunk(job_args_list):
         # with an empty-tree-aware wrapper so the frame is still yielded but
         # contains no neighbors. Scoped via try/finally further below so the
         # patch is restored when this function returns.
-        import numpy as _np_ckdtree
         import scipy.spatial as _sp_spatial
         _orig_ckdtree = _sp_spatial.cKDTree
         def _ckdtree_empty_safe(data, *a, **kw):
@@ -769,7 +775,7 @@ def job_for_tracking_chunk(job_args_list):
             except TypeError:
                 n = -1
             if n == 0:
-                return _orig_ckdtree(_np_ckdtree.empty((0, 2)), *a, **kw)
+                return _orig_ckdtree(np.empty((0, 2)), *a, **kw)
             return _orig_ckdtree(data, *a, **kw)
         _sp_spatial.cKDTree = _ckdtree_empty_safe
         # ---- end empty-frame patch ----
@@ -787,10 +793,14 @@ def job_for_tracking_chunk(job_args_list):
         detection_model = bb_tracking.models.load_xgb_model(detection_model_path)
         tracklet_model = bb_tracking.models.load_xgb_model(tracklet_model_path)
 
-        px_per_cm_approx = 4833/43.2  # convert previously used thresholds to pixels, because now not applying the homography in the first step
+        transform = np.diag([mm_per_pixel, mm_per_pixel, 1.0])
+
+        def homography_fn(cam_id, dt):
+            return transform
+
 
         detection_kwargs = dict(
-            max_distance_per_second = 30.0*px_per_cm_approx,
+            max_distance_per_second = 30.0,
             n_features=18,
             detection_feature_fn=bb_tracking.features.get_detection_features,
             detection_cost_fn=lambda features: 1 - detection_model.predict_proba(features)[:, 1],
@@ -798,7 +808,7 @@ def job_for_tracking_chunk(job_args_list):
             )
 
         tracklet_kwargs = dict(
-            max_distance_per_second = 20.0*px_per_cm_approx,
+            max_distance_per_second = 20.0,
             n_features=14,
             max_seconds_gap=4.0,
             tracklet_feature_fn=bb_tracking.features.get_track_features,
@@ -811,6 +821,7 @@ def job_for_tracking_chunk(job_args_list):
                                                                           cam_ids=(cam_id,),
                                                                           tracklet_kwargs=detection_kwargs,
                                                                           track_kwargs=tracklet_kwargs,
+                                                                          homography_fn=homography_fn,
                                                                           repo_kwargs=dict(only_tagged_bees=True, fix_negative_timestamps=True),
                                                                           progress_bar=None, use_threading=False)
      
@@ -942,13 +953,13 @@ def job_for_tracking_chunk(job_args_list):
     return True
 
 
-def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id):
+def job_for_tracking(repo_path, save_path, temp_path, from_dt, to_dt, cam_id, mm_per_pixel=None):
     """Track a single one-hour window. Thin wrapper around job_for_tracking_chunk so
     existing direct callers (k8s run_tracking, bench harness) keep working unchanged.
     """
     return job_for_tracking_chunk([dict(
         repo_path=repo_path, save_path=save_path, temp_path=temp_path,
-        from_dt=from_dt, to_dt=to_dt, cam_id=cam_id,
+        from_dt=from_dt, to_dt=to_dt, cam_id=cam_id, mm_per_pixel=mm_per_pixel,
     )])
 #################################################################
 ##### RPI - DETECT

@@ -160,6 +160,7 @@ def main():
 
     # Build batches
     batches = list(generate_jobs_tracking(
+        mm_per_pixel   = s_track.get("mm_per_pixel"),
         RESULTDIR      = str(settings.resultdir_local),
         PIPELINE_ROOT  = str(settings.pipeline_root_local),
         TEMP_DIR       = str(temp_dir),

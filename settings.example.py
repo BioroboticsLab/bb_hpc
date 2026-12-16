@@ -85,6 +85,7 @@ metrics_settings = {
 
 ## tracking
 track_settings = {
+    "mm_per_pixel": 432 / 4833,  # Physical scale for tagged tracking
     "temp_path": '/path/to/your/tracking-tmpfiles/',
     "maxjobs": 100,
     "gpu": False,
